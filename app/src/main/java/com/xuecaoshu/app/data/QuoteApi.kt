@@ -13,7 +13,8 @@ import java.net.URL
  */
 object QuoteApi {
 
-    private const val ENDPOINT = "https://v1.hitokoto.cn/?c=i&c=d&encode=json"
+    // c=i 是「诗词」，纯中文；原来还挂了 c=d（文学），会混进轻小说台词和日文原句
+    private const val ENDPOINT = "https://v1.hitokoto.cn/?c=i&encode=json"
 
     /** 兜底用的内置句子。 */
     val FALLBACK = listOf(
@@ -58,30 +59,78 @@ object QuoteApi {
     fun cacheTime(ctx: Context): Long =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at", 0L)
 
+    /** 上一次 fetchBlocking 是否因为网络失败（而不是句子不合适）。 */
+    @Volatile
+    private var networkFailed = false
+
+    fun lastFailedByNetwork(): Boolean = networkFailed
+
+    /** 竖排最多能排多少字：每列约 8 字，横向最多 5 列。 */
+    private const val MAX_LEN = 40
+
+    /**
+     * 只接受中文：汉字 + 中文标点 + 空白。
+     * 出现假名、拉丁字母、其他文字一律拒掉，避免混进日语或英文句子。
+     */
+    private fun isChinese(s: String): Boolean {
+        var han = 0
+        for (c in s) {
+            when {
+                c in '\u4e00'..'\u9fff' -> han++
+                c in '\u3400'..'\u4dbf' -> han++      // 扩展 A
+                c in '\u3000'..'\u303f' -> {}          // 中文标点
+                c in '\uff00'..'\uffef' -> {}          // 全角符号
+                c.isWhitespace() -> {}
+                else -> return false                      // 假名 / 拉丁 / 其他语种
+            }
+        }
+        return han >= 4
+    }
+
     /**
      * 同步阻塞调用，请在 IO 线程执行。
-     * 返回 null 表示网络不可用或格式不对。
+     *
+     * 一次请求拿到的句子太长时会再要一条（最多 3 次），
+     * 只有真的连不上才把 networkFailed 置位。
      */
     fun fetchBlocking(): Quote? {
+        networkFailed = false
+        repeat(5) {
+            val (ok, q) = fetchOnce()
+            if (!ok) {
+                networkFailed = true
+                return@repeat
+            }
+            if (q != null) return q          // 拿到长度合适的句子
+            // 太长或空句：换一条再来
+        }
+        return null
+    }
+
+    /** @return (网络是否正常, 可用的句子) */
+    private fun fetchOnce(): Pair<Boolean, Quote?> {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 4000
-                readTimeout = 4000
+                connectTimeout = 8000
+                readTimeout = 8000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "xuecaoshu/1.0")
             }
-            if (conn.responseCode !in 200..299) return null
+            if (conn.responseCode !in 200..299) return false to null
             val body = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use {
                 it.readText()
             }
             val o = JSONObject(body)
             val text = o.optString("hitokoto").replace("\n", "").trim()
-            if (text.isEmpty() || text.length > 14) return null   // 竖排放不下长句
-            Quote(text, o.optString("from"), true)
+            // 句子不合适（太长 / 不是中文）不算网络失败，换一条再来
+            if (text.isEmpty() || text.length > MAX_LEN || !isChinese(text)) {
+                return true to null
+            }
+            true to Quote(text, o.optString("from"), true)
         } catch (t: Throwable) {
-            null
+            false to null
         } finally {
             conn?.disconnect()
         }

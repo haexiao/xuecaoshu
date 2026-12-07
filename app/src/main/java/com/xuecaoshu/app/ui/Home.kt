@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xuecaoshu.app.AppState
+import com.xuecaoshu.app.data.TradVariant
 import com.xuecaoshu.app.Feedback
 import com.xuecaoshu.app.data.QuoteApi
 import com.xuecaoshu.app.data.StudyMode
@@ -73,6 +74,7 @@ fun HomeScreen(
     var quote by remember { mutableStateOf(QuoteApi.loadCache(ctx) ?: QuoteApi.fallback()) }
     var quoteCursive by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
+    var lastTryAt by remember { mutableStateOf(0L) }
     var offline by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -82,6 +84,7 @@ fun HomeScreen(
     val load: () -> Unit = {
         if (!loading) {
             loading = true
+            lastTryAt = System.currentTimeMillis()
             scope.launch {
                 val remote = withContext(Dispatchers.IO) { QuoteApi.fetchBlocking() }
                 if (remote != null) {
@@ -89,7 +92,8 @@ fun HomeScreen(
                     QuoteApi.saveCache(ctx, remote)
                     offline = false
                 } else {
-                    offline = true
+                    // 句子太长不算失败，只有连不上才提示
+                    offline = QuoteApi.lastFailedByNetwork()
                 }
                 loading = false
             }
@@ -98,8 +102,10 @@ fun HomeScreen(
 
     // 首次进入主页
     LaunchedEffect(Unit) { load() }
-    // 从后台回到前台也换一条
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { load() }
+    // 从后台回到前台也换一条，但 60 秒内不重复请求
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (System.currentTimeMillis() - lastTryAt > 60_000L) load()
+    }
 
     val unlearned = AppState.unlearnedCount()
     val due = AppState.dueCount()
@@ -215,8 +221,8 @@ fun HomeScreen(
                                     text = ch.toString(),
                                     fontSize = qSize.sp,
                                     color = p.ink,
-                                    fontFamily = if (quoteCursive) faceFamily
-                                    else FontFamily.Default,
+                                    // 草书用选中的草书字体；楷书跟着「常规字体」设置走（null = 继承主题）
+                                    fontFamily = if (quoteCursive) faceFamily else null,
                                     lineHeight = lineH.sp,
                                     textAlign = TextAlign.Center
                                 )
@@ -558,8 +564,8 @@ private fun SearchPanel(
 @Composable
 private fun SearchRow(ch: String, face: Int) {
     val p = Ink.palette
-    val trad = AppState.traditionalOf(ch)
-    val tradFace = AppState.tradFaceOf(ch)
+    val trads = AppState.tradsOf(ch)
+    val tradText = trads.joinToString("") { it.text }.ifEmpty { "—" }
 
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -570,9 +576,11 @@ private fun SearchRow(ch: String, face: Int) {
             ch, color = p.ink, fontSize = 34.sp,
             modifier = Modifier.weight(1f), textAlign = TextAlign.Center
         )
-        // 繁体
+        // 繁体（一对多时并排显示）
         Text(
-            trad ?: "—", color = if (trad != null) p.ink else p.muted, fontSize = 34.sp,
+            tradText,
+            color = if (trads.isNotEmpty()) p.ink else p.muted,
+            fontSize = if (trads.size > 1) 26.sp else 34.sp,
             modifier = Modifier.weight(1f), textAlign = TextAlign.Center
         )
         // 草书
@@ -581,13 +589,27 @@ private fun SearchRow(ch: String, face: Int) {
             fontFamily = cursiveFamily(face), lineHeight = 46.sp,
             modifier = Modifier.weight(1f), textAlign = TextAlign.Center
         )
-        // 草书繁体
-        Text(
-            if (trad != null && tradFace >= 0) trad else "—",
-            color = if (trad != null && tradFace >= 0) p.ink else p.muted,
-            fontSize = 40.sp, lineHeight = 46.sp,
-            fontFamily = if (trad != null && tradFace >= 0) cursiveFamily(tradFace) else null,
-            modifier = Modifier.weight(1f), textAlign = TextAlign.Center
-        )
+        // 草书繁体（每款字体各自判断，有字形的才画）
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (trads.isEmpty()) {
+                Text("—", color = p.muted, fontSize = 40.sp)
+            } else {
+                trads.forEach { v ->
+                    val f = AppState.tradFaceOf(v)
+                    Text(
+                        v.text, color = p.ink,
+                        fontSize = if (trads.size > 1) 30.sp else 40.sp,
+                        lineHeight = 46.sp,
+                        // 没字形就退回系统字体，不留空
+                        fontFamily = if (f >= 0) cursiveFamily(f) else FontFamily.Default,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
     }
 }

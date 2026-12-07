@@ -10,6 +10,7 @@ import com.xuecaoshu.app.data.CharProgress
 import com.xuecaoshu.app.data.DayStat
 import com.xuecaoshu.app.data.LearnOrder
 import com.xuecaoshu.app.data.Settings
+import com.xuecaoshu.app.data.SimilarFace
 import com.xuecaoshu.app.data.TradVariant
 import com.xuecaoshu.app.data.Store
 import com.xuecaoshu.app.data.StudyMode
@@ -88,9 +89,20 @@ object AppState {
 
     /** 这个字属于一级还是二级（干扰项按级配平用）。 */
     fun levelOf(ch: String): Int = levelMap[ch] ?: 1
-    var similar by mutableStateOf<Map<String, List<String>>>(emptyMap())
-        private set
-    var variants by mutableStateOf<Map<String, TradVariant>>(emptyMap())
+    /** 两套形近字表按需加载，读完就缓存（切换设置时才读另一张） */
+    private val similarCache = HashMap<SimilarFace, Map<String, List<String>>>(2)
+
+    /** 按「干扰项相似度」设置取当前该用的表 */
+    fun similarNow(): Map<String, List<String>> {
+        val face = settings.similarFace
+        similarCache[face]?.let { return it }
+        val name = if (face == SimilarFace.CAO) "similar_cao.csv" else "similar_kai.csv"
+        val loaded = store.loadSimilar(name)
+        similarCache[face] = loaded
+        return loaded
+    }
+
+    var variants by mutableStateOf<Map<String, List<TradVariant>>>(emptyMap())
         private set
     var freq by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
@@ -117,7 +129,8 @@ object AppState {
         book.forEach { levelMap[it.char] = it.level }
         byLevel.clear()
         book.groupBy { it.level }.forEach { (k, v) -> byLevel[k] = v }
-        similar = s.loadSimilar()
+        similarCache.clear()
+        similarNow()          // 只预载当前设置要用的那一张
         variants = s.loadVariants()
         freq = s.loadFreq()
         s.restoreFromBackupIfMissing()
@@ -177,20 +190,25 @@ object AppState {
 
     private fun reachedGoal(p: CharProgress): Boolean = p.f1 >= STREAK_GOAL
 
-    /** Traditional form, or null when it is identical. */
-    fun traditionalOf(ch: String): String? = variants[ch]?.text?.takeIf { it != ch }
+    /** 这个字的全部繁体/异体（可能 0 个、1 个或多个）。 */
+    fun tradsOf(ch: String): List<TradVariant> =
+        variants[ch]?.filter { it.text != ch } ?: emptyList()
+
+    /** 标准繁体，没有就返回 null。 */
+    fun traditionalOf(ch: String): String? = tradsOf(ch).firstOrNull()?.text
 
     /**
-     * 繁体草书用哪个字体：优先当前选中的草书字体，没有字形就退回行云；
-     * 三个字体都没有返回 -1（那就只显示楷体繁体）。
+     * 某个繁体草书用哪个字体：优先当前选中的草书字体，没有字形就退回行云；
+     * 三款字体都没有返回 -1（那就只显示楷体繁体）。
      */
-    fun tradFaceOf(ch: String): Int {
-        val v = variants[ch] ?: return -1
+    fun tradFaceOf(v: TradVariant): Int {
         val cur = settings.cursiveFace.ordinal
         if (v.has(cur)) return cur
         if (v.xy) return 0
         return -1
     }
+
+    fun tradFaceOf(ch: String): Int = tradsOf(ch).firstOrNull()?.let { tradFaceOf(it) } ?: -1
 
     fun unlearnedCount(): Int =
         charsOfLevel(settings.level).count { !progressOf(it.char).learned }
@@ -499,7 +517,7 @@ object AppState {
         // 干扰项：从形近字里随机挑 3 个
         //  - 剔除纯部件字（字频为 0 的基本都是 宀/丌/乇 这类偏旁）
         //  - 一级字尽量配一级干扰项，二级字随便
-        val cands = (similar[correct] ?: emptyList())
+        val cands = (similarNow()[correct] ?: emptyList())
             .filter { it != correct && it.length == 1 && freqRank(it) > 0 }
         val sameLevel = if (levelOf(correct) == 1) cands.filter { levelOf(it) == 1 } else emptyList()
         val ordered = (sameLevel + cands).distinct()

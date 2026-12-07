@@ -5,3 +5,11 @@ local.properties
 *.iml
 dist/
 .kotlin/
+
+# 表格的本地备份，不进仓库
+app/src/main/assets/*.bak
+app/src/main/assets/*.bak2
+app/src/main/assets/*.bak_*
+
+# 设计稿源文件
+docs/

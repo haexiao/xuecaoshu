@@ -53,6 +53,7 @@ import com.xuecaoshu.app.BuildConfig
 import com.xuecaoshu.app.Feedback
 import com.xuecaoshu.app.data.CursiveFace
 import com.xuecaoshu.app.data.LearnOrder
+import com.xuecaoshu.app.data.SimilarFace
 import com.xuecaoshu.app.data.RegularFont
 import kotlin.math.roundToInt
 import java.io.File
@@ -141,6 +142,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 else -> LearnOrder.RANDOM
                             }
                         )
+                    }
+                }
+                Divider()
+                DropdownRow(
+                    "干扰项相似度",
+                    if (s.similarFace == SimilarFace.CAO) "行云草书" else "楷书字体",
+                    listOf("楷书字体", "行云草书")
+                ) { i ->
+                    AppState.updateSettings {
+                        it.copy(similarFace = if (i == 1) SimilarFace.CAO else SimilarFace.KAI)
                     }
                 }
             }
@@ -369,9 +380,21 @@ ef 由字频决定起点（常用字 2.70，罕用字 2.00），答对 +0.10，�
 面板上方三个按钮只切换这一页的草书字体，不影响全局设置。上滑或返回键收起。
 
 · 一言
-联网时取自 hitokoto.cn 的诗词与文学句，并缓存上一条。
+联网时取自 hitokoto.cn 的诗词分类，并缓存上一条；只收中文句子，带假名或外文的会跳过。
 断网时用缓存或内置的 48 句古诗。点句子切换草书 / 楷书，点「换一句」换一条。
-字号在「我的 → 一言字号」里调，字数多时按标点自动分列，不会缩小字号。
+楷书按「我的 → 常规字体」显示。字号在「我的 → 一言字号」里调，
+字数多时按标点自动分列，不会缩小字号。
+
+· 手写练习
+入口在「字库 → 全部字库」列表底部。底图垫画布的 86%，画笔宽 3.33%，
+笔宽 / 字形 = 3.87%，和 PC 端训练集同一比例。
+一个字可以存多张，缩略图条切换；重写清空全部笔迹，撤回只删最后一笔。
+保存后是 128×128 的灰度图，「我的 → 数据 → 导出手写练习」可以打包传到电脑。
+
+· 干扰项相似度
+在「我的 → 学习」里选。楷书字体：干扰项取自楷书形近字表；
+行云草书：取自草书形近字表。两套表按各自字形算的，候选几乎不重合。
+改完立刻生效，不影响学习进度。
 """.trimIndent()
 
 private val ABOUT_TEXT = """
@@ -379,9 +402,10 @@ private val ABOUT_TEXT = """
 
 · 数据来源
 字库：GB2312 编码空间（6763 字，一级 3755 / 二级 3008）。
-形近字：Unicode Unihan 的 kRSUnicode（部首）+ kTotalStrokes（笔画），
+形近字：字形相似度聚类，楷书 / 草书两套独立表，各 6763 字；
 　　　　另并入《草诀百韵歌》释义里点名的相似字 27 组。
-繁简对照：Unicode Unihan 的 kTraditionalVariant，共 2329 字。
+繁简对照：Unicode Unihan 的 kTraditionalVariant，并用 OpenCC 补漏，
+　　　　共 2448 行、93 组一简多繁。
 字频：Jun Da 现代汉语字频表（6763 字中 6696 字有排名，其余多为偏旁部件）。
 一言：hitokoto.cn。
 

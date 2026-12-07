@@ -61,6 +61,9 @@ enum class RegularFont { SYSTEM, WENKAI, NOTO }
 /** 新学的出字顺序。 */
 enum class LearnOrder { FREQ, BOOK, RANDOM }
 
+/** 干扰项取自哪套形近字表（楷书一套、草书一套）。 */
+enum class SimilarFace { KAI, CAO }
+
 data class Settings(
     val darkTheme: Boolean = false,
     val level: Int = 1,
@@ -70,6 +73,7 @@ data class Settings(
     val regularFont: RegularFont = RegularFont.SYSTEM,
     val dailyNew: Int = 15,
     val dailyReview: Int = 15,
+    val similarFace: SimilarFace = SimilarFace.KAI,
     val order: LearnOrder = LearnOrder.FREQ,
     val quoteSize: Int = 48,       // 一言字号 sp，28..80
     val soundLevel: Int = 60,      // 0..100，0 = 关闭

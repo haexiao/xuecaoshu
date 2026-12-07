@@ -35,36 +35,61 @@ class Store(private val ctx: Context) {
         return out
     }
 
-    /** char -> list of look-alike candidates (same radical + close strokes). */
-    fun loadSimilar(): Map<String, List<String>> {
-        val map = HashMap<String, List<String>>(8000)
-        ctx.assets.open("similar.csv").bufferedReader().useLines { lines ->
-            lines.forEachIndexed { i, line ->
-                if (i == 0 || line.isBlank()) return@forEachIndexed
-                val parts = line.split(',')
-                if (parts.size >= 2) {
-                    map[parts[0].trim()] = parts[1].split('|').filter { it.isNotBlank() }
+    /**
+     * char -> 形近字候选。
+     * 楷书用 similar_kai.csv、草书用 similar_cao.csv，两套独立数据。
+     */
+    fun loadSimilar(name: String): Map<String, List<String>> {
+        val map = HashMap<String, List<String>>(7000)
+        runCatching {
+            ctx.assets.open(name).bufferedReader().useLines { lines ->
+                lines.forEachIndexed { i, line ->
+                    if (i == 0 || line.isEmpty()) return@forEachIndexed
+                    // 手写扫描：不 split(',') / split('|')，省掉几千个临时数组
+                    val bar = line.indexOf(',')
+                    if (bar <= 0) return@forEachIndexed
+                    val key = line.substring(0, bar).trim()
+                    if (key.isEmpty()) return@forEachIndexed
+                    val list = ArrayList<String>(8)
+                    var s = bar + 1
+                    val n = line.length
+                    while (s < n) {
+                        var e = line.indexOf('|', s)
+                        if (e < 0) e = n
+                        if (e > s) list.add(line.substring(s, e))
+                        s = e + 1
+                    }
+                    if (list.isNotEmpty()) map[key] = list
                 }
             }
         }
         return map
     }
 
-    /** simplified -> traditional, only for characters whose form actually differs. */
-    fun loadVariants(): Map<String, TradVariant> {
-        val map = HashMap<String, TradVariant>(3000)
-        ctx.assets.open("variants.csv").bufferedReader().useLines { lines ->
-            lines.forEachIndexed { i, line ->
-                if (i == 0 || line.isBlank()) return@forEachIndexed
-                val parts = line.split(',')
-                if (parts.size >= 2) {
-                    fun flag(i: Int) = parts.size > i && parts[i].trim() == "1"
-                    map[parts[0].trim()] = TradVariant(
-                        text = parts[1].trim(),
-                        xy = if (parts.size <= 2) true else flag(2),
-                        zq = flag(3),
-                        mt = flag(4)
-                    )
+    /**
+     * simplified -> 全部繁体/异体。
+     * 一个字可能有多行（一对多），这里全部保留，展示时一并列出；
+     * 行序仍按文件顺序，第一行是标准繁体。
+     */
+    fun loadVariants(): Map<String, List<TradVariant>> {
+        val map = HashMap<String, MutableList<TradVariant>>(3000)
+        runCatching {
+            ctx.assets.open("variants.csv").bufferedReader().useLines { lines ->
+                lines.forEachIndexed { i, line ->
+                    if (i == 0 || line.isBlank()) return@forEachIndexed
+                    val parts = line.split(',')
+                    if (parts.size >= 2) {
+                        fun flag(k: Int) = parts.size > k && parts[k].trim() == "1"
+                        val v = TradVariant(
+                            text = parts[1].trim(),
+                            xy = if (parts.size <= 2) true else flag(2),
+                            zq = flag(3),
+                            mt = flag(4)
+                        )
+                        val key = parts[0].trim()
+                        val list = map.getOrPut(key) { ArrayList(2) }
+                        if (list.none { it.text == v.text }) list.add(v)
+                    }
                 }
             }
         }
@@ -279,6 +304,10 @@ class Store(private val ctx: Context) {
         },
         dailyNew = prefs.getInt("dailyNew", 15),
         dailyReview = prefs.getInt("dailyReview", 15),
+        similarFace = when (prefs.getInt("simFace", 0)) {
+            1 -> SimilarFace.CAO
+            else -> SimilarFace.KAI
+        },
         order = when (prefs.getInt("order", 0)) {
             1 -> LearnOrder.BOOK
             2 -> LearnOrder.RANDOM
@@ -311,6 +340,7 @@ class Store(private val ctx: Context) {
                 else -> 2
             })
             .putInt("dailyNew", s.dailyNew)
+            .putInt("simFace", if (s.similarFace == SimilarFace.CAO) 1 else 0)
             .putInt("dailyReview", s.dailyReview)
             .putInt("order", when (s.order) {
                 LearnOrder.FREQ -> 0

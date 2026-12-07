@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xuecaoshu.app.AppState
+import com.xuecaoshu.app.data.TradVariant
 import com.xuecaoshu.app.Feedback
 import com.xuecaoshu.app.Card
 import com.xuecaoshu.app.StudySession
@@ -82,7 +83,7 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
     val promptCursive = card.promptIsCursive
     val answered = s.chosenIndex != -1
     val isRight = s.chosenIndex == card.correctIndex
-    val trad = AppState.traditionalOf(card.entry.char)
+    val trads = AppState.tradsOf(card.entry.char)
 
     val inspect = when {
         s.inspectIndex < 0 -> -1
@@ -207,8 +208,7 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
         val panelNow = if (answered) {
             PanelData(
                 char = card.entry.char,
-                trad = trad,
-                tradFace = AppState.tradFaceOf(card.entry.char),
+                trads = trads,
                 inspectChar = inspectChar,
                 promptCursive = promptCursive,
                 faceFont = faceFont
@@ -224,7 +224,7 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
         ) {
             val d = panelNow ?: lastPanel ?: return@AnimatedVisibility
             Column {
-                AnswerPanel(d.char, d.trad, d.tradFace, d.faceFont)
+                AnswerPanel(d.char, d.trads, d.faceFont)
                 if (d.inspectChar != null) {
                     Spacer(Modifier.height(8.dp))
                     OtherFormCard(d.inspectChar, d.promptCursive, d.faceFont)
@@ -255,8 +255,7 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
 /** 解析面板要显示的内容，退场动画期间沿用上一份。 */
 private data class PanelData(
     val char: String,
-    val trad: String?,
-    val tradFace: Int,
+    val trads: List<TradVariant>,
     val inspectChar: String?,
     val promptCursive: Boolean,
     val faceFont: FontFamily
@@ -309,30 +308,48 @@ private fun OptionCell(
     }
 }
 
-/** 正确答案：草书 / 楷书 / 繁体 / 繁体草书 */
+/** 正确答案面板里的一个字形格 */
+private data class FormCell(
+    val text: String,
+    val label: String,
+    val cursive: Boolean,
+    val family: FontFamily?
+)
+
 @Composable
-private fun AnswerPanel(ch: String, trad: String?, tradFace: Int, face: FontFamily) {
+private fun AnswerPanel(ch: String, trads: List<TradVariant>, face: FontFamily) {
     val p = Ink.palette
+    // 原字的草书/楷书，加每个繁体的楷书与草书（没有字形就不画草书，免得显示成方框）
+    val cells = ArrayList<FormCell>(8)
+    cells.add(FormCell(ch, "草书", true, face))
+    cells.add(FormCell(ch, "楷书", false, null))
+    trads.forEach { v ->
+        cells.add(FormCell(v.text, "繁体", false, null))
+        // 字体里没有这个字形时退回系统字体，仍然占一格，不留空
+        val f = AppState.tradFaceOf(v)
+        cells.add(
+            if (f >= 0) FormCell(v.text, "繁草", true, cursiveFamily(f))
+            else FormCell(v.text, "繁草", false, null)
+        )
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.card)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
-            if (trad != null) "正确答案　「$ch」　繁体「$trad」" else "正确答案　「$ch」",
+            if (trads.isEmpty()) "正确答案　「$ch」"
+            else "正确答案　「$ch」　繁体" + trads.joinToString("") { "「${it.text}」" },
             color = p.accent, fontSize = 11.sp
         )
         Spacer(Modifier.height(2.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FormColumn(ch, "草书", true, face)
-            FormColumn(ch, "楷书", false, null)
-            if (trad != null) {
-                FormColumn(trad, "繁体", false, null)
-                // 三种草书字体都没有这个字形时不画繁草，免得显示成方框
-                if (tradFace >= 0) FormColumn(trad, "繁草", true, cursiveFamily(tradFace))
+        // 每行最多 4 格：一个字一个繁体时正好一行，一对多时自动折行
+        cells.chunked(4).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                row.forEach { c -> FormColumn(c.text, c.label, c.cursive, c.family) }
             }
         }
     }
@@ -352,7 +369,7 @@ private fun FormColumn(text: String, label: String, cursive: Boolean, face: Font
 @Composable
 private fun OtherFormCard(ch: String, promptCursive: Boolean, face: FontFamily) {
     val p = Ink.palette
-    val otherTrad = AppState.traditionalOf(ch)
+    val otherTrads = AppState.tradsOf(ch)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.card)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -363,8 +380,11 @@ private fun OtherFormCard(ch: String, promptCursive: Boolean, face: FontFamily) 
                 if (promptCursive) "「$ch」的草书写法" else "「$ch」的楷书写法",
                 color = p.ink2, fontSize = 11.sp
             )
-            if (otherTrad != null) {
-                Text("繁体「$otherTrad」", color = p.muted, fontSize = 10.sp)
+            if (otherTrads.isNotEmpty()) {
+                Text(
+                    "繁体" + otherTrads.joinToString("") { "「${it.text}」" },
+                    color = p.muted, fontSize = 10.sp
+                )
             }
         }
         Glyph(
@@ -374,13 +394,15 @@ private fun OtherFormCard(ch: String, promptCursive: Boolean, face: FontFamily) 
             color = p.ink,
             family = face
         )
-        if (otherTrad != null) {
-            Spacer(Modifier.size(14.dp))
+        otherTrads.forEach { v ->
+            Spacer(Modifier.size(10.dp))
+            val f = AppState.tradFaceOf(v)
+            // 没字形就用系统字体，照样占位
             Glyph(
-                otherTrad, promptCursive, 46.sp, p.accent,
-                if (promptCursive && AppState.tradFaceOf(ch) >= 0)
-                    cursiveFamily(AppState.tradFaceOf(ch))
-                else FontFamily.Default
+                v.text,
+                promptCursive && f >= 0,
+                44.sp, p.accent,
+                if (promptCursive && f >= 0) cursiveFamily(f) else FontFamily.Default
             )
         }
     }
