@@ -13,8 +13,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
@@ -77,6 +81,12 @@ class MainActivity : ComponentActivity() {
                             // 只用状态栏/导航栏的边距，不含输入法——否则键盘一弹整个界面会被压扁
                             .windowInsetsPadding(WindowInsets.systemBars)
                     ) {
+                        // 平板横屏有 1280dp 宽，内容限到 760dp 居中，避免整屏被拉得太散
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .widthIn(max = 760.dp)
+                                .fillMaxHeight()
+                        ) {
                         AnimatedContent(
                             targetState = screen,
                             transitionSpec = {
@@ -118,6 +128,7 @@ class MainActivity : ComponentActivity() {
                                 // 退出回到原来那张字表
                                 onExit = { screen = Screen.BOOK }
                             )
+                        }
                         }
                         }
                     }

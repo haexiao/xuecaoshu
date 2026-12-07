@@ -215,23 +215,30 @@ fun HandwritingScreen(onExit: () -> Unit) {
 
         Spacer(Modifier.height(10.dp))
 
-        // ③ 画布
-        CanvasBox(
-            face = baseFace,
-            cur = cur?.char,
-            strokes = strokes,
-            live = live,
-            preview = if (!isDraft) decoded.getOrNull(curRec) else null,
-            onSize = { canvasPx = it },
-            onStart = { off -> if (isDraft) live = listOf(off) },
-            onMove = { off -> if (isDraft) live = live + off },
-            onEnd = {
-                if (isDraft && live.isNotEmpty()) {
-                    strokes.add(live)
-                    live = emptyList()
+        // ③ 画布：取「可用宽度」和「可用高度」里小的那个，平板上不会被撑出屏幕
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val side = min(maxWidth.value, maxHeight.value)
+            CanvasBox(
+                face = baseFace,
+                cur = cur?.char,
+                strokes = strokes,
+                live = live,
+                preview = if (!isDraft) decoded.getOrNull(curRec) else null,
+                modifier = Modifier.size(side.dp),
+                onSize = { canvasPx = it },
+                onStart = { off -> if (isDraft) live = listOf(off) },
+                onMove = { off -> if (isDraft) live = live + off },
+                onEnd = {
+                    if (isDraft && live.isNotEmpty()) {
+                        strokes.add(live)
+                        live = emptyList()
+                    }
                 }
-            }
-        )
+            )
+        }
 
         Spacer(Modifier.height(10.dp))
 
@@ -331,7 +338,7 @@ fun HandwritingScreen(onExit: () -> Unit) {
             }
         )
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(10.dp))
 
         // ⑦ 大按钮：上一张/下一张 + 上一字/下一字
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -574,6 +581,7 @@ private fun CanvasBox(
     strokes: List<List<Offset>>,
     live: List<Offset>,
     preview: ImageBitmap?,
+    modifier: Modifier = Modifier,
     onSize: (Float) -> Unit,
     onStart: (Offset) -> Unit,
     onMove: (Offset) -> Unit,
@@ -583,7 +591,7 @@ private fun CanvasBox(
     val measurer = rememberTextMeasurer()
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().aspectRatio(1f)
+        modifier.aspectRatio(1f)
             .clip(RoundedCornerShape(16.dp))
             .background(if (AppState.settings.darkTheme) p.card else WHITE_BG)
             .border(1.dp, p.line, RoundedCornerShape(16.dp))
@@ -609,43 +617,61 @@ private fun CanvasBox(
             runCatching { measurer.measure(cur, baseStyle) }.getOrNull()
         } else null
 
-        Canvas(Modifier.fillMaxSize()) {
-            val s = size.minDimension
-            if (preview != null) {
-                // 已存的一张：按「略大于原始像素」显示，不撑满画布
-                val w = s * 0.56f
-                val left = (size.width - w) / 2f
-                val top = (size.height - w) / 2f
-                drawImage(
-                    preview,
-                    dstOffset = IntOffset(left.toInt(), top.toInt()),
-                    dstSize = IntSize(w.toInt(), w.toInt())
-                )
-            } else if (baseLayout != null) {
-                drawText(
-                    baseLayout,
-                    topLeft = Offset(
-                        (size.width - baseLayout.size.width) / 2f,
-                        (size.height - baseLayout.size.height) / 2f
+        // 底图 / 预览单独一层：手指画的时候这一层不失效、不重绘
+        if (preview != null || baseLayout != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val s = size.minDimension
+                if (preview != null) {
+                    // 已存的一张：按「略大于原始像素」显示，不撑满画布
+                    val w = s * 0.56f
+                    val left = (size.width - w) / 2f
+                    val top = (size.height - w) / 2f
+                    drawImage(
+                        preview,
+                        dstOffset = IntOffset(left.toInt(), top.toInt()),
+                        dstSize = IntSize(w.toInt(), w.toInt())
                     )
-                )
+                } else if (baseLayout != null) {
+                    drawText(
+                        baseLayout,
+                        topLeft = Offset(
+                            (size.width - baseLayout.size.width) / 2f,
+                            (size.height - baseLayout.size.height) / 2f
+                        )
+                    )
+                }
             }
-            val pen = s * 0.0333f
-            val ink = if (AppState.settings.darkTheme) p.good else p.accent
-            (strokes + listOf(live)).forEach { st ->
-                if (st.size < 2) return@forEach
-                val path = androidx.compose.ui.graphics.Path().apply {
+        }
+
+        // 已完成的笔迹合并成一条 Path，只在笔迹变化时重建
+        val donePath = remember(strokes.size, strokes.lastOrNull()?.size) {
+            androidx.compose.ui.graphics.Path().apply {
+                strokes.forEach { st ->
+                    if (st.size < 2) return@forEach
                     moveTo(st[0].x, st[0].y)
                     for (i in 1 until st.size) lineTo(st[i].x, st[i].y)
                 }
-                drawPath(
-                    path, ink,
-                    style = Stroke(
-                        width = pen,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        join = androidx.compose.ui.graphics.StrokeJoin.Round
-                    )
-                )
+            }
+        }
+        val hasDone = strokes.isNotEmpty()
+
+        // 笔迹层：只有这一层跟着手指重绘
+        Canvas(Modifier.fillMaxSize()) {
+            val s = size.minDimension
+            val pen = s * 0.0333f
+            val ink = if (AppState.settings.darkTheme) p.good else p.accent
+            val style = Stroke(
+                width = pen,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+            if (hasDone) drawPath(donePath, ink, style = style)
+            if (live.size >= 2) {
+                val p2 = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(live[0].x, live[0].y)
+                    for (i in 1 until live.size) lineTo(live[i].x, live[i].y)
+                }
+                drawPath(p2, ink, style = style)
             }
         }
 

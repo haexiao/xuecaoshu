@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xuecaoshu.app.AppState
@@ -471,6 +472,8 @@ fun CharListScreen(
     // 选择模式下按「已采集张数」筛：0=全部，-1=未书写，1..5，6=6+
     var cntPick by remember { mutableStateOf(0) }
     val p = Ink.palette
+    // 根布局把内容限到 760dp，这里按实际可见宽度算列数
+    val contentWidthDp = LocalConfiguration.current.screenWidthDp.coerceAtMost(760)
     val pager = rememberPagerState(pageCount = { 5 })
     val filter = pager.currentPage
     val scope = rememberCoroutineScope()
@@ -758,8 +761,12 @@ fun CharListScreen(
                 page, order, onlyStarred, level, version,
                 AppState.settings.starredBook, cntPick
             ) { buildShown(page) }
-            val rows = remember(shown) { shown.chunked(8) }
+            // 每格约 52dp：手机 360dp 得 8 列，平板限宽 760dp 得 14 列
+            val cols = (contentWidthDp / 52).coerceIn(8, 14)
+            val rows = remember(shown, cols) { shown.chunked(cols) }
             val pageListState = rememberLazyListState()
+            // 整个列表共用一个测量器：平板一屏两百多个字，缓存小了每次都重新排版
+            val glyphMeasurer = rememberTextMeasurer(cacheSize = 320)
 
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -779,7 +786,9 @@ fun CharListScreen(
                         ) {
                             items(rows, key = { r -> r.first().index }) { rowCells ->
                                 // 整行只做一次测量和一次绘制：不再为每个字建 Text 节点
-                                val measurer = rememberTextMeasurer()
+                                // measurer 在列表外共享（缓存 320 个字形），否则每行各建一个、
+                                // 每屏两百多个字全都 miss，平板 144Hz 下直接掉帧
+                                val measurer = glyphMeasurer
                                 val face = cursiveFamily(AppState.settings.cursiveFace.ordinal)
                                 Box(
                                     Modifier
@@ -787,7 +796,7 @@ fun CharListScreen(
                                         .height(42.dp)
                                         .drawWithCache {
                                             val gap = 4.dp.toPx()
-                                            val cellW = (size.width - gap * 7) / 8
+                                            val cellW = (size.width - gap * (cols - 1)) / cols
                                             val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                                             val stroke = Stroke(width = 1.5.dp.toPx())
 
@@ -884,9 +893,10 @@ fun CharListScreen(
                                         .pointerInput(edit, rowCells) {
                                             val gap = 4.dp.toPx()
                                             fun indexAt(x: Float): Int {
-                                                val cellW = (size.width - gap * 7) / 8
+                                                val cellW = (size.width - gap * (cols - 1)) / cols
                                                 if (cellW <= 0f) return -1
-                                                return (x / (cellW + gap)).toInt().coerceIn(0, 7)
+                                                return (x / (cellW + gap)).toInt()
+                                                    .coerceIn(0, cols - 1)
                                             }
                                             fun fire(idx: Int, long: Boolean) {
                                                 val entry = rowCells.getOrNull(idx) ?: return

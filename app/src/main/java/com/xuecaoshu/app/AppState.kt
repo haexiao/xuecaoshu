@@ -64,6 +64,8 @@ class StudySession(val mode: StudyMode, queue: List<CharEntry>) {
     var total by mutableStateOf(queue.size)
     var done by mutableStateOf(0)
     var current by mutableStateOf<Card?>(null)
+    /** 下一张卡：提前生成好，advance 时直接拿来用（渲染管线也会提前画它） */
+    var nextCard by mutableStateOf<Card?>(null)
     var chosenIndex by mutableStateOf(-1)
     var revealed by mutableStateOf(false)
     /** option currently being inspected after answering */
@@ -479,15 +481,40 @@ object AppState {
                 s.upcoming.addAll(s.pool.map { it.char }.shuffled())
             }
             val ch = s.upcoming.removeFirst()
-            s.current = makeCard(entryOf(ch) ?: s.pool.first())
+            // 预生成的那张如果正好是这个字就用它，省掉现场出题
+            val cached = s.nextCard?.takeIf { it.entry.char == ch }
+            s.nextCard = null
+            s.current = cached ?: makeCard(entryOf(ch) ?: s.pool.first())
+            primeNext(s)
         } else {
             if (s.pool.isEmpty()) {
                 s.current = null
                 return
             }
             s.done = s.total - s.pool.size
-            s.current = makeCard(s.pool.removeAt(0))
+            val head = s.pool.first().char
+            val cached = s.nextCard?.takeIf { it.entry.char == head }
+            s.nextCard = null
+            s.pool.removeAt(0)
+            s.current = cached ?: makeCard(entryOf(head) ?: s.pool.firstOrNull() ?: return)
+            primeNext(s)
         }
+    }
+
+    /**
+     * 提前把下一张卡生成好。
+     *
+     * 只读队列头部的字，不 remove、不动 pool，所以进度和出题顺序完全不受影响；
+     * advance 时如果头部还是这个字就直接用，否则（极少见）重新生成。
+     */
+    private fun primeNext(s: StudySession) {
+        if (s.nextCard != null) return
+        val ch = when (s.mode) {
+            StudyMode.LEARN -> s.upcoming.firstOrNull()
+            else -> s.pool.firstOrNull()?.char
+        } ?: return
+        val e = entryOf(ch) ?: return
+        s.nextCard = makeCard(e)
     }
 
     /**

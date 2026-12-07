@@ -7,12 +7,18 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -80,17 +87,14 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
     val s = AppState.session ?: return
 
     val faceFont = cursiveFamily(card.font)
+
     val promptCursive = card.promptIsCursive
     val answered = s.chosenIndex != -1
+    // 答题后点某一格，就把那格的字在草书/楷书间翻一次，再点翻回来
+    var flipped by remember(card.id) { mutableStateOf(-1) }
     val isRight = s.chosenIndex == card.correctIndex
     val trads = AppState.tradsOf(card.entry.char)
 
-    val inspect = when {
-        s.inspectIndex < 0 -> -1
-        s.inspectIndex == card.correctIndex -> -1
-        else -> s.inspectIndex
-    }
-    val inspectChar = if (inspect in card.options.indices) card.options[inspect] else null
 
     Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
@@ -181,6 +185,62 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
 
         Spacer(Modifier.height(10.dp))
 
+
+        // 当前这张卡要显示的解析内容：答对/答错那一刻就已经有了，
+        // 所以展开动画每张卡都会正常播。退场动画期间沿用上一份。
+        val panelNow = if (answered) {
+            PanelData(
+                char = card.entry.char,
+                trads = trads,
+                promptCursive = promptCursive,
+                faceFont = faceFont
+            )
+        } else null
+        var lastPanel by remember { mutableStateOf<PanelData?>(null) }
+        if (panelNow != null) lastPanel = panelNow
+
+        // 展开动画前 120ms 面板还很窄，看不清内容；这段时间只留占位，
+        // 让「6 个字形首次光栅化」延后到动画中段，峰值那一帧就被摊掉了
+        var contentReady by remember { mutableStateOf(false) }
+        LaunchedEffect(answered) {
+            // 只在「开始展开」时重置并延迟；收起过程中保持 true，
+            // 否则收缩动画会变成空占位在缩，看起来像瞬间消失
+            if (answered) {
+                contentReady = false
+                delay(40)
+                contentReady = true
+            }
+        }
+
+        AnimatedVisibility(
+            // 没有繁体就没有额外写法可看，整块不出现（答题反馈只靠选项变色）
+            visible = answered && trads.isNotEmpty(),
+            // 不给宽度约束的话，AnimatedVisibility 会缩成内容宽度并靠左，
+            // 里面的 fillMaxWidth 全部失效 —— 视觉上就是「从左下角冒出来」
+            modifier = Modifier.fillMaxWidth(),
+            // 向上弹出：高度展开 + 内容从下方滑入，两条一起才有「顶出来」的感觉
+            // 从下往上顶出来：底部对齐后向上生长，题干被压扁让位
+            enter = fadeIn(tween(160)) +
+                expandVertically(tween(240), expandFrom = Alignment.Bottom) +
+                slideInVertically(tween(240)) { it / 4 },
+            exit = fadeOut(tween(120)) +
+                shrinkVertically(tween(200), shrinkTowards = Alignment.Bottom) +
+                slideOutVertically(tween(200)) { it / 5 }
+        ) {
+            val d = panelNow ?: lastPanel ?: return@AnimatedVisibility
+            if (contentReady) {
+                Column {
+                    AnswerPanel(d.char, d.trads, d.faceFont)
+                }
+            } else {
+                Spacer(Modifier.height(104.dp))
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 换题时选项整体淡入淡出（不是硬切）
+        Crossfade(targetState = card.id, animationSpec = tween(200), label = "options") {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (row in 0 until 2) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -189,50 +249,25 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
                         OptionCell(
                             modifier = Modifier.weight(1f),
                             text = card.options.getOrNull(idx) ?: "",
-                            showCursive = !promptCursive,
-                            face = faceFont,
-                            state = optionState(idx, card, s.chosenIndex, s.inspectIndex, answered)
+                            showCursive = if (answered && flipped == idx) promptCursive else !promptCursive,
+                            family = faceFont,
+                            state = optionState(idx, card, s.chosenIndex, answered)
                         ) {
                             Feedback.tap()
-                            if (!answered) AppState.answer(idx) else AppState.inspect(idx)
+                            if (!answered) {
+                                AppState.answer(idx)
+                            } else {
+                                flipped = if (flipped == idx) -1 else idx
+                            }
                         }
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        // 当前这张卡要显示的解析内容：答对/答错那一刻就已经有了，
-        // 所以展开动画每张卡都会正常播。退场动画期间沿用上一份。
-        val panelNow = if (answered) {
-            PanelData(
-                char = card.entry.char,
-                trads = trads,
-                inspectChar = inspectChar,
-                promptCursive = promptCursive,
-                faceFont = faceFont
-            )
-        } else null
-        var lastPanel by remember { mutableStateOf<PanelData?>(null) }
-        if (panelNow != null) lastPanel = panelNow
-
-        AnimatedVisibility(
-            visible = answered,
-            enter = fadeIn(tween(160)) + expandVertically(tween(240)),
-            exit = fadeOut(tween(140)) + shrinkVertically(tween(240))
-        ) {
-            val d = panelNow ?: lastPanel ?: return@AnimatedVisibility
-            Column {
-                AnswerPanel(d.char, d.trads, d.faceFont)
-                if (d.inspectChar != null) {
-                    Spacer(Modifier.height(8.dp))
-                    OtherFormCard(d.inspectChar, d.promptCursive, d.faceFont)
-                }
-            }
         }
 
-        Spacer(Modifier.weight(0.05f))
+
+        Spacer(Modifier.height(20.dp))
 
         val label = if (answered) "下一字" else "看答案"
         val bg = if (answered) p.good else p.ink
@@ -256,19 +291,17 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
 private data class PanelData(
     val char: String,
     val trads: List<TradVariant>,
-    val inspectChar: String?,
     val promptCursive: Boolean,
     val faceFont: FontFamily
 )
 
 /** 0=默认 1=正确(绿) 2=选错(红) 3=正在查看 4=变暗 */
 private fun optionState(
-    idx: Int, card: Card, chosen: Int, inspect: Int, answered: Boolean
+    idx: Int, card: Card, chosen: Int, answered: Boolean
 ): Int {
     if (!answered) return 0
     if (idx == card.correctIndex) return 1
     if (idx == chosen) return 2
-    if (idx == inspect) return 3
     return 4
 }
 
@@ -277,7 +310,7 @@ private fun OptionCell(
     modifier: Modifier,
     text: String,
     showCursive: Boolean,
-    face: FontFamily,
+    family: FontFamily,
     state: Int,
     onClick: () -> Unit
 ) {
@@ -292,18 +325,22 @@ private fun OptionCell(
         4 -> { bg = p.card.copy(alpha = 0.55f); border = p.line; width = 1.dp }
         else -> { bg = p.card; border = p.line; width = 1.dp }
     }
+    val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier.height(104.dp).clip(RoundedCornerShape(14.dp)).background(bg)
-            .border(width, border, RoundedCornerShape(14.dp))
-            .clickable { onClick() },
+        modifier.height(104.dp).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
+        // 背景与边框：只有这一层随选中状态变化（两个小矩形，重绘成本很低）
+        Box(
+            Modifier.matchParentSize().background(bg, shape)
+                .border(width, border, shape)
+        )
         Glyph(
             text = text,
             cursive = showCursive,
             size = if (showCursive) 62.sp else 58.sp,
             color = if (state == 4) p.muted else p.ink,
-            family = face
+            family = family
         )
     }
 }
@@ -319,51 +356,64 @@ private data class FormCell(
 @Composable
 private fun AnswerPanel(ch: String, trads: List<TradVariant>, face: FontFamily) {
     val p = Ink.palette
-    // 原字的草书/楷书，加每个繁体的楷书与草书（没有字形就不画草书，免得显示成方框）
-    val cells = ArrayList<FormCell>(8)
-    cells.add(FormCell(ch, "草书", true, face))
-    cells.add(FormCell(ch, "楷书", false, null))
-    trads.forEach { v ->
-        cells.add(FormCell(v.text, "繁体", false, null))
-        // 字体里没有这个字形时退回系统字体，仍然占一格，不留空
+    // 四列定宽：草书 | 楷书 | 繁草N | 繁体N。
+    // 多个繁体往下续行时，繁草/繁体始终落在右边两列，不会因为折行居中而错位
+    fun cursiveOf(v: TradVariant): Pair<Boolean, FontFamily?> {
         val f = AppState.tradFaceOf(v)
-        cells.add(
-            if (f >= 0) FormCell(v.text, "繁草", true, cursiveFamily(f))
-            else FormCell(v.text, "繁草", false, null)
-        )
+        return if (f >= 0) true to cursiveFamily(f) else false to null
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.card)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Text(
-            if (trads.isEmpty()) "正确答案　「$ch」"
-            else "正确答案　「$ch」　繁体" + trads.joinToString("") { "「${it.text}」" },
-            color = p.accent, fontSize = 11.sp
-        )
+        Text("正确答案", color = p.accent, fontSize = 11.sp)
         Spacer(Modifier.height(2.dp))
-        // 每行最多 4 格：一个字一个繁体时正好一行，一对多时自动折行
-        cells.chunked(4).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                row.forEach { c -> FormColumn(c.text, c.label, c.cursive, c.family) }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FormColumn(ch, "草书", true, face, Modifier.weight(1f))
+            FormColumn(ch, "楷书", false, null, Modifier.weight(1f))
+            val v = trads.getOrNull(0)
+            if (v == null) {
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+            } else {
+                val (c, fam) = cursiveOf(v)
+                FormColumn(v.text, "繁草", c, fam, Modifier.weight(1f))
+                FormColumn(v.text, "繁体", false, null, Modifier.weight(1f))
+            }
+        }
+
+        for (i in 1 until trads.size) {
+            val v = trads[i]
+            val (c, fam) = cursiveOf(v)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+                FormColumn(v.text, "繁草", c, fam, Modifier.weight(1f))
+                FormColumn(v.text, "繁体", false, null, Modifier.weight(1f))
             }
         }
     }
 }
 
+
 @Composable
-private fun FormColumn(text: String, label: String, cursive: Boolean, face: FontFamily?) {
+private fun FormColumn(
+    text: String,
+    label: String,
+    cursive: Boolean,
+    face: FontFamily?,
+    modifier: Modifier = Modifier
+) {
     val p = Ink.palette
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Glyph(text, cursive, 46.sp, p.ink, face ?: FontFamily.Default)
         Spacer(Modifier.height(2.dp))
         Text(label, color = p.muted, fontSize = 9.sp)
     }
 }
+
+
 
 /** 其他字的另一种写法 */
 @Composable
