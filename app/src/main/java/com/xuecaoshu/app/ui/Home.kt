@@ -191,7 +191,7 @@ fun HomeScreen(
             contentAlignment = Alignment.TopEnd
         ) {
             val qSize = AppState.settings.quoteSize.toFloat()   // 字号固定，字数多了换列
-            val lineH = qSize * 1.16f             // 每个字占的高度
+            val lineH = qSize * 1.30f             // 每个字占的高度
             val perCol = ((maxHeight.value - 8f) / lineH).toInt().coerceAtLeast(1)
 
             // 按标点断句：每一句自己占一列；某句一列放不下，才折到下一列
@@ -223,22 +223,18 @@ fun HomeScreen(
                                 AppState.settings.regularFont
                             )
                             line.forEach { ch ->
-                                // 格子固定高度（换字体整列不跳），字在格内居中，
-                                // 再叠一个按字体标定过的垂直补偿
-                                Box(
-                                    Modifier.height(lineH.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = ch.toString(),
-                                        fontSize = qSize.sp,
-                                        color = p.ink,
-                                        // 草书用选中的草书字体；楷书跟着「常规字体」设置走（null = 继承主题）
-                                        fontFamily = if (quoteCursive) faceFamily else null,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.offset(y = (qSize * nudge).dp)
-                                    )
-                                }
+                                // 行高直接等于格高：Text 高度 == 格子高度，
+                                // 不会被压扁裁字，字体之间靠 nudge 对齐
+                                Text(
+                                    text = ch.toString(),
+                                    fontSize = qSize.sp,
+                                    color = p.ink,
+                                    // 草书用选中的草书字体；楷书跟着「常规字体」设置走（null = 继承主题）
+                                    fontFamily = if (quoteCursive) faceFamily else null,
+                                    lineHeight = lineH.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.offset(y = (qSize * nudge).dp)
+                                )
                             }
                         }
                     }
@@ -413,7 +409,7 @@ private fun quoteNudge(
         CursiveFace.MAOTI -> 0.035f        // 毛体
     } else when (regular) {
         RegularFont.WENKAI -> 0.002f       // 霞鹜文楷，本来就准
-        RegularFont.SERIF -> -0.194f       // 思源宋体，明显偏下
+        RegularFont.SERIF -> -0.15f        // 思源宋体偏下最多，上移量不能超过格子上方留白，否则被裁
         RegularFont.NOTO -> 0.073f         // 思源黑体
         else -> 0.073f                     // 系统字体，按黑体类估
     }
