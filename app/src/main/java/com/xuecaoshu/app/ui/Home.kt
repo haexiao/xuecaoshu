@@ -2,6 +2,7 @@ package com.xuecaoshu.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -191,7 +192,7 @@ fun HomeScreen(
             contentAlignment = Alignment.TopEnd
         ) {
             val qSize = AppState.settings.quoteSize.toFloat()   // 字号固定，字数多了换列
-            val lineH = qSize * 1.30f             // 每个字占的高度
+            val lineH = qSize * 1.16f             // 每个字占的高度
             val perCol = ((maxHeight.value - 8f) / lineH).toInt().coerceAtLeast(1)
 
             // 按标点断句：每一句自己占一列；某句一列放不下，才折到下一列
@@ -206,9 +207,13 @@ fun HomeScreen(
             }
 
             Column(
+                // 不加 clip：不同字体为了对齐会上下微调，裁剪会把字顶切掉。
+                // 点击只用来切换字体，不需要水波纹（有 clip 才有水波纹，取舍在这）
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { quoteCursive = !quoteCursive }
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { quoteCursive = !quoteCursive }
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -409,7 +414,7 @@ private fun quoteNudge(
         CursiveFace.MAOTI -> 0.035f        // 毛体
     } else when (regular) {
         RegularFont.WENKAI -> 0.002f       // 霞鹜文楷，本来就准
-        RegularFont.SERIF -> -0.15f        // 思源宋体偏下最多，上移量不能超过格子上方留白，否则被裁
+        RegularFont.SERIF -> -0.19f        // 思源宋体实测偏下 0.194em，取近满值
         RegularFont.NOTO -> 0.073f         // 思源黑体
         else -> 0.073f                     // 系统字体，按黑体类估
     }

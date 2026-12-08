@@ -42,7 +42,14 @@ import com.xuecaoshu.app.ui.StudyScreen
 import com.xuecaoshu.app.ui.HandwritingScreen
 import com.xuecaoshu.app.ui.XuecaoshuTheme
 
-private enum class Screen { HOME, BOOK, SETTINGS, STUDY, HANDWRITE }
+/** 页面深度：数字越大表示层级越深，用来判断转场方向 */
+private fun depthOf(s: Screen): Int = when (s) {
+    Screen.HOME -> 0
+    Screen.HANDWRITE -> 2
+    else -> 1
+}
+
+enum class Screen { HOME, BOOK, SETTINGS, STUDY, HANDWRITE }
 
 class MainActivity : ComponentActivity() {
     override fun onPause() {
@@ -94,8 +101,10 @@ class MainActivity : ComponentActivity() {
                         AnimatedContent(
                             targetState = screen,
                             transitionSpec = {
-                                // 回主页面 = 后退（从右侧滑出），其余 = 前进（从右侧滑入）
-                                val back = targetState == Screen.HOME || targetState == Screen.BOOK
+                                // 按页面层级判断前进/后退：往深处走是前进，往浅处走是后退。
+                                // 只看目标页会出错——字库既可能从首页进（前进），
+                                // 也可能从手写页退回（后退）。
+                                val back = depthOf(targetState) < depthOf(initialState)
                                 val dir = if (back) -1 else 1
                                 (
                                     fadeIn(tween(200)) +
