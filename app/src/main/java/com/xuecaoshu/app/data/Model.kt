@@ -56,7 +56,7 @@ enum class StudyMode { LEARN, REVIEW, FINAL }
 
 enum class CursiveFace { XINGYUN, ZHONGQI, MAOTI }
 
-enum class RegularFont { SYSTEM, WENKAI, NOTO }
+enum class RegularFont { SYSTEM, WENKAI, NOTO, SERIF }
 
 /** 新学的出字顺序。 */
 enum class LearnOrder { FREQ, BOOK, RANDOM }

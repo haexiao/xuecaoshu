@@ -67,9 +67,6 @@ class StudySession(val mode: StudyMode, queue: List<CharEntry>) {
     /** 下一张卡：提前生成好，advance 时直接拿来用（渲染管线也会提前画它） */
     var nextCard by mutableStateOf<Card?>(null)
     var chosenIndex by mutableStateOf(-1)
-    var revealed by mutableStateOf(false)
-    /** option currently being inspected after answering */
-    var inspectIndex by mutableStateOf(-1)
     var firstTryCorrect by mutableStateOf(0)
     /** 本轮一共作答了多少张卡（含重复出现的字）。 */
     var answeredCount by mutableStateOf(0)
@@ -463,8 +460,6 @@ object AppState {
     fun nextCard() {
         val s = session ?: return
         s.chosenIndex = -1
-        s.revealed = false
-        s.inspectIndex = -1
         if (s.mode == StudyMode.LEARN) {
             // 连击达标的字移出本轮
             s.pool.removeAll { progressOf(it.char).learned }
@@ -573,7 +568,6 @@ object AppState {
         if (s.answered) return
         val card = s.current ?: return
         s.chosenIndex = index
-        s.inspectIndex = index
         val isRight = index == card.correctIndex
         s.answeredCount++
         if (isRight) s.firstTryCorrect++
@@ -624,18 +618,10 @@ object AppState {
         saveSessionState()
     }
 
-    /** 答题后点其它选项：只切换正在查看的对照，不改判分 */
-    fun inspect(index: Int) {
-        val s = session ?: return
-        if (!s.answered) return
-        s.inspectIndex = index
-    }
-
     fun reveal() {
         val s = session ?: return
         if (s.answered) return
         val card = s.current ?: return
-        s.revealed = true
         s.chosenIndex = -2
         s.answeredCount++
         val now = System.currentTimeMillis()

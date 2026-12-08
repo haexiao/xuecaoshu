@@ -18,6 +18,7 @@ val XingyunFamily = FontFamily(Font(R.font.xingyun_caoshu))
 val ZhongqiFamily = FontFamily(Font(R.font.zhongqi_caoshu))
 val MaotiFamily = FontFamily(Font(R.font.maoti))
 val WenkaiFamily = FontFamily(Font(R.font.lxgw_wenkai))
+val SerifFamily = FontFamily(Font(R.font.source_han_serif))
 val NotoSansFamily = FontFamily(Font(R.font.noto_sans_hans))
 
 data class Palette(
@@ -88,6 +89,7 @@ fun XuecaoshuTheme(
     val family = when (regularFont) {
         RegularFont.WENKAI -> WenkaiFamily
         RegularFont.NOTO -> NotoSansFamily
+        RegularFont.SERIF -> SerifFamily
         else -> FontFamily.Default
     }
     CompositionLocalProvider(LocalPalette provides p) {

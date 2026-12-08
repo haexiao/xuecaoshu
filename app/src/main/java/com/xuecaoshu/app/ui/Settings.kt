@@ -191,16 +191,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                     when (s.regularFont) {
                         RegularFont.SYSTEM -> "系统字体"
                         RegularFont.WENKAI -> "霞鹜文楷"
+                        RegularFont.SERIF -> "思源宋体"
                         else -> "思源黑体"
                     },
-                    listOf("系统字体", "霞鹜文楷", "思源黑体")
+                    listOf("系统字体", "霞鹜文楷", "思源黑体", "思源宋体")
                 ) { i ->
                     AppState.updateSettings {
                         it.copy(
                             regularFont = when (i) {
                                 0 -> RegularFont.SYSTEM
                                 1 -> RegularFont.WENKAI
-                                else -> RegularFont.NOTO
+                                2 -> RegularFont.NOTO
+                                else -> RegularFont.SERIF
                             }
                         )
                     }
@@ -416,6 +418,7 @@ private val ABOUT_TEXT = """
 草檀斋毛泽东字体 —— 见原字体包说明。
 霞鹜文楷 —— SIL Open Font License 1.1。
 思源黑体（Noto Sans Hans）—— SIL Open Font License 1.1。
+思源宋体（Source Han Serif SC）—— SIL Open Font License 1.1。
 
 · 存储
 进度存在应用私有目录的 progress.json，每天自动备份一份 progress.bak.json。
