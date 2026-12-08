@@ -2,7 +2,6 @@ package com.xuecaoshu.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -31,7 +30,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import com.xuecaoshu.app.data.RegularFont
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -207,13 +205,9 @@ fun HomeScreen(
             }
 
             Column(
-                // 不加 clip：不同字体为了对齐会上下微调，裁剪会把字顶切掉。
-                // 点击只用来切换字体，不需要水波纹（有 clip 才有水波纹，取舍在这）
                 Modifier
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() }
-                    ) { quoteCursive = !quoteCursive }
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { quoteCursive = !quoteCursive }
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -222,14 +216,7 @@ fun HomeScreen(
                     cols.asReversed().forEach { line ->
                         Spacer(Modifier.width(if (cols.size > 1) 6.dp else 0.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            val nudge = quoteNudge(
-                                quoteCursive,
-                                AppState.settings.cursiveFace,
-                                AppState.settings.regularFont
-                            )
                             line.forEach { ch ->
-                                // 行高直接等于格高：Text 高度 == 格子高度，
-                                // 不会被压扁裁字，字体之间靠 nudge 对齐
                                 Text(
                                     text = ch.toString(),
                                     fontSize = qSize.sp,
@@ -237,8 +224,7 @@ fun HomeScreen(
                                     // 草书用选中的草书字体；楷书跟着「常规字体」设置走（null = 继承主题）
                                     fontFamily = if (quoteCursive) faceFamily else null,
                                     lineHeight = lineH.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.offset(y = (qSize * nudge).dp)
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -396,28 +382,6 @@ private fun splitQuote(text: String): List<String> {
     val parts = text.split(*PUNCT).map { it.trim() }.filter { it.isNotEmpty() }
     return if (parts.isEmpty()) listOf(text) else parts
 }
-
-/**
- * 各字体在当前格子高度下的垂直补偿量（单位 em，正值往下、负值往上）。
- *
- * 来源：以「国永和道是大月明人何处笑春风雨」实测各字体的墨迹中心相对基线位置，
- * 再减去格子期望位置得出。字体换了新版本、或者格子高度改了，这张表要重新标定。
- */
-private fun quoteNudge(
-    cursive: Boolean,
-    cursiveFace: CursiveFace,
-    regular: RegularFont
-): Float =
-    if (cursive) when (cursiveFace) {
-        CursiveFace.XINGYUN -> 0.073f      // 行云草书
-        CursiveFace.ZHONGQI -> 0.047f      // 钟齐
-        CursiveFace.MAOTI -> 0.035f        // 毛体
-    } else when (regular) {
-        RegularFont.WENKAI -> 0.002f       // 霞鹜文楷，本来就准
-        RegularFont.SERIF -> -0.19f        // 思源宋体实测偏下 0.194em，取近满值
-        RegularFont.NOTO -> 0.073f         // 思源黑体
-        else -> 0.073f                     // 系统字体，按黑体类估
-    }
 
 /** 按字数挑一个能塞进竖排区域的字号。 */
 @Composable
