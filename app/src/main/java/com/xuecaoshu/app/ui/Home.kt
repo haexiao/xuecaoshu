@@ -453,7 +453,7 @@ private fun TabButton(
  * 再下面每个字一行：楷书、繁体、草书、草书繁体。
  */
 @Composable
-private fun SearchPanel(
+internal fun SearchPanel(
     active: Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -531,7 +531,7 @@ private fun SearchPanel(
         if (chars.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
                 Text(
-                    "输入汉字，四个写法一起看\n上滑或返回可以回到主页",
+                    "输入汉字，四个写法一起看\n上滑或返回以关闭",
                     color = p.muted, fontSize = 12.sp,
                     textAlign = TextAlign.Center, lineHeight = 20.sp
                 )
