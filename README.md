@@ -63,15 +63,26 @@
 两套形近字表由「我的 → 干扰项相似度」切换：楷书题用楷书表、草书表用于草书偏好，
 两套的候选重合度为 0%。
 
+## 许可证
+
+本项目采用 **GNU General Public License v3.0**，全文见 [LICENSE](LICENSE)。
+
+可以自由使用、修改、分发，**包括商业用途**；但分发衍生作品时必须同样以 GPL-3.0 授权并提供源码。
+
 ## 字体授权
 
-- **行云草书** —— 随附授权书，见原字体包
-- **钟齐流江毛笔草体** —— 免费字体
-- **草檀斋毛泽东字体** —— 见原字体包说明
-- **霞鹜文楷** —— SIL Open Font License 1.1
-- **思源黑体（Noto Sans Hans）** —— SIL Open Font License 1.1
+| 字体 | 出处 | 授权 | 随仓库分发 |
+|---|---|---|---|
+| 行云草书 | 随附授权书，见原字体包 | 作者授权，限本应用使用 | **否** |
+| 钟齐流江毛笔草体 | 钟齐字库 | 免费字体 | 是 |
+| 草檀斋毛体 | 草檀斋（原名字体见字体包说明） | 见原字体包说明 | 是 |
+| 霞鹜文楷 | [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | SIL Open Font License 1.1 | 是 |
+| 思源宋体 | [adobe-fonts/source-han-serif](https://github.com/adobe-fonts/source-han-serif) | SIL Open Font License 1.1 | 是 |
+| 思源黑体 | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | SIL Open Font License 1.1 | 是 |
 
-字体文件较大（合计约 30MB），是 APK 体积的主要来源。
+**行云草书**因授权限制不随仓库分发，已被 `.gitignore` 排除。
+从仓库克隆后需自行把 `xingyun_caoshu.ttf` 放入 `app/src/main/res/font/`，否则无法编译。
+APK 中内嵌该字体仅用于显示，不单独提供字体文件。
 
 ## 构建
 

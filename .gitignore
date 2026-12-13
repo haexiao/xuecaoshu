@@ -14,6 +14,5 @@ app/src/main/assets/*.bak_*
 # 设计稿源文件
 docs/
 
-# 字体文件不入库（体积大，本地保留即可；换机器时需自行放入 res/font/）
-app/src/main/res/font/*.ttf
-app/src/main/res/font/*.otf
+# 行云草书有授权限制，不随仓库分发；其余字体均为开源字体，正常入库
+app/src/main/res/font/xingyun_caoshu.ttf

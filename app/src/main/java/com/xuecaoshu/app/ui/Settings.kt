@@ -406,6 +406,7 @@ ef 由字频决定起点（常用字 2.70，罕用字 2.00），答对 +0.10，�
 
 private val ABOUT_TEXT = """
 学草书 v${BuildConfig.VERSION_NAME}　·　单机应用，无账号，无广告。
+本项目以 GNU General Public License v3.0 开源，源码见 github.com/haexiao/xuecaoshu。
 
 · 数据来源
 字库：GB2312 编码空间（6763 字，一级 3755 / 二级 3008）。
@@ -417,12 +418,12 @@ private val ABOUT_TEXT = """
 一言：hitokoto.cn。
 
 · 字体
-行云草书 —— 随附授权书，见原字体包。
-钟齐流江毛笔草体 —— 免费字体。
-草檀斋毛体（草檀斋毛泽东字体）—— 见原字体包说明。
-霞鹜文楷 —— SIL Open Font License 1.1。
-思源黑体（Noto Sans Hans）—— SIL Open Font License 1.1。
-思源宋体（Source Han Serif SC）—— SIL Open Font License 1.1。
+行云草书 —— 随附授权书，见原字体包（不随源码分发）。
+钟齐流江毛笔草体 —— 钟齐字库，免费字体。
+草檀斋毛体 —— 草檀斋，见原字体包说明。
+霞鹜文楷 —— lxgw/LxgwWenKai，SIL Open Font License 1.1。
+思源黑体 —— notofonts/noto-cjk，SIL Open Font License 1.1。
+思源宋体 —— adobe-fonts/source-han-serif，SIL Open Font License 1.1。
 
 · 更新
 「我的 → 关于」最下面有「检查更新」，右边显示当前版本号。点一下会去 GitHub 查最新版，
