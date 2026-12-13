@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,8 +35,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import com.xuecaoshu.app.data.CursiveFace
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.focusRequester
@@ -49,12 +46,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xuecaoshu.app.AppState
-import com.xuecaoshu.app.data.TradVariant
 import com.xuecaoshu.app.Feedback
 import com.xuecaoshu.app.data.QuoteApi
 import com.xuecaoshu.app.data.StudyMode
@@ -64,6 +59,19 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(
+    onStartStudy: (StudyMode) -> Unit,
+    onOpenBook: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    // 下拉查字浮层与学习页共用同一份实现（SearchPullDown.kt），
+    // 这里只负责主页内容，不再各写一套手势和状态机
+    PullDownSearchHost { _ ->
+        HomeContent(onStartStudy, onOpenBook, onOpenSettings)
+    }
+}
+
+@Composable
+private fun HomeContent(
     onStartStudy: (StudyMode) -> Unit,
     onOpenBook: () -> Unit,
     onOpenSettings: () -> Unit
@@ -113,62 +121,9 @@ fun HomeScreen(
     // 还有没复习完的字时，点「学习」先劝一句
     var askReview by remember { mutableStateOf(0) }
 
-    // 搜索浮层的展开状态在下面 BoxWithConstraints 里（需要屏高）
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val fullH = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
-
-    // off: 0 = 面板完全展开，-fullH = 完全收起。
-    // 拖动时同步改这个 state（不走协程，才跟得上手指），松手再做吸附动画。
-    var off by remember { mutableFloatStateOf(-1f) }
-    var panelOpen by remember { mutableStateOf(false) }
-    var settledOpen by remember { mutableStateOf(false) }
-
-    LaunchedEffect(fullH) { if (off == -1f) off = -fullH }
-
-    val settleTo: (Float) -> Unit = { t ->
-        scope.launch {
-            androidx.compose.animation.core.animate(
-                initialValue = off,
-                targetValue = t,
-                animationSpec = androidx.compose.animation.core.tween(200)
-            ) { v, _ -> off = v }
-            if (t >= -1f) {
-                settledOpen = true
-            } else {
-                panelOpen = false
-                settledOpen = false
-            }
-        }
-    }
-
-    BackHandler(enabled = panelOpen) { settleTo(-fullH) }
-
-    val onDrag: (Float) -> Unit = { d ->
-        if (!panelOpen) {
-            if (d > 0f) {
-                panelOpen = true
-                off = (-fullH + d).coerceIn(-fullH, 0f)
-            }
-        } else {
-            off = (off + d).coerceIn(-fullH, 0f)
-        }
-    }
-    val onDragEnd: (Float) -> Unit = { v ->
-        // 快滑看方向（两个方向同样灵敏），慢滑看拉过没过半
-        val open = if (kotlin.math.abs(v) > 800f) v > 0f
-        else off > -fullH * 0.5f
-        settleTo(if (open) 0f else -fullH)
-    }
-
     Column(
         Modifier
             .fillMaxSize()
-            .draggable(
-                orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
-                state = rememberDraggableState { onDrag(it) },
-                onDragStopped = { onDragEnd(it) }
-            )
             .background(p.bg)
             .padding(horizontal = 26.dp)
     ) {
@@ -333,43 +288,6 @@ fun HomeScreen(
         )
     }
 
-    // 搜索浮层：盖在主页上面，上滑或返回关闭
-    if (panelOpen) {
-        // 从顶部「拉开」：面板按整屏尺寸铺好，外层用一个高度=揭幕高度的框把它裁掉，
-        // 所以拖动时露出来的始终是面板的最上面一截，跟手。
-        val reveal = (fullH + off).coerceIn(0f, fullH)
-        val revealDp = with(androidx.compose.ui.platform.LocalDensity.current) {
-            reveal.toDp()
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clipToBounds()
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(revealDp)
-                    .clipToBounds()
-            ) {
-                SearchPanel(
-                    active = settledOpen,
-                    onClose = { settleTo(-fullH) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(with(androidx.compose.ui.platform.LocalDensity.current) {
-                            fullH.toDp()
-                        })
-                        .draggable(
-                            orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
-                            state = rememberDraggableState { onDrag(it) },
-                            onDragStopped = { onDragEnd(it) }
-                        )
-                )
-            }
-        }
-    }
-    }
 }
 
 /** 按中文标点断句，丢掉标点本身。 */

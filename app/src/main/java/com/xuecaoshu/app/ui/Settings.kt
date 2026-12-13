@@ -482,7 +482,8 @@ private fun CheckUpdateRow(currentVersion: String) {
         r == null -> "v$currentVersion"
         hasNew -> "更新到最新版本 v${r.latest}"
         r.ok -> "已是最新版本 v$currentVersion"
-        else -> "检查失败，点此重试"
+        // 带上具体原因（超时 / HTTP 403 / 域名解析失败…），用户能判断是网络问题还是别的
+        else -> "检查失败：${r.error ?: "未知"}，点此重试"
     }
 
     Row(

@@ -13,9 +13,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,7 +69,6 @@ class MainActivity : ComponentActivity() {
             XuecaoshuTheme(dark = dark, regularFont = regular) {
                 val p = Ink.palette
                 var screen by remember { mutableStateOf(Screen.HOME) }
-                val scope = rememberCoroutineScope()
                 // 从哪张字表进的手写练习：退出时回到同一张
                 var bookList by remember { mutableStateOf<String?>(null) }
 
@@ -136,12 +132,10 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME })
                             Screen.STUDY -> StudyScreen(onExit = {
+                                // 学习页已经从参数拿到 session，清空不会让正在滑出的画面变空白，
+                                // 所以可以立即清理，不用再靠延时避开转场
                                 screen = Screen.HOME
-                                // 等转场走完再清会话，否则退出的那一屏会先闪一下结算页
-                                scope.launch {
-                                    delay(320)
-                                    AppState.endSession()
-                                }
+                                AppState.endSession()
                             })
 
                             Screen.HANDWRITE -> HandwritingScreen(

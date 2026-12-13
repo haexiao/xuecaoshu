@@ -7,12 +7,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -21,10 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,7 +63,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +73,6 @@ import com.xuecaoshu.app.AppState
 import com.xuecaoshu.app.Feedback
 import com.xuecaoshu.app.data.DayStat
 import com.xuecaoshu.app.data.LearnOrder
-import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.random.Random
 
@@ -457,7 +448,13 @@ private data class CharCell(
     val rank: Int
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+/** 列表里一格的宽度。绘制与命中测试必须用同一个算式，否则点击会错位。 */
+private fun cellWidthPx(totalWidthPx: Float, gapPx: Float, cols: Int): Float =
+    (totalWidthPx - gapPx * (cols - 1)) / cols.toFloat()
+
+/** 一格的间距，绘制与命中测试共用 */
+private val CELL_GAP = 4.dp
+
 @Composable
 fun CharListScreen(
     onlyStarred: Boolean,
@@ -795,8 +792,8 @@ fun CharListScreen(
                                         .fillMaxWidth()
                                         .height(42.dp)
                                         .drawWithCache {
-                                            val gap = 4.dp.toPx()
-                                            val cellW = (size.width - gap * (cols - 1)) / cols
+                                            val gap = CELL_GAP.toPx()
+                                            val cellW = cellWidthPx(size.width, gap, cols)
                                             val radius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                                             val stroke = Stroke(width = 1.5.dp.toPx())
 
@@ -891,9 +888,12 @@ fun CharListScreen(
                                             }
                                         }
                                         .pointerInput(edit, rowCells) {
-                                            val gap = 4.dp.toPx()
+                                            val gap = CELL_GAP.toPx()
+                                            // 这里的 size 是 PointerInputScope 的 IntSize（整型像素），
+                                            // 与 drawWithCache 里 DrawScope 的 Size 不是同一个类型
+                                            val widthPx = size.width.toFloat()
                                             fun indexAt(x: Float): Int {
-                                                val cellW = (size.width - gap * (cols - 1)) / cols
+                                                val cellW = cellWidthPx(widthPx, gap, cols)
                                                 if (cellW <= 0f) return -1
                                                 return (x / (cellW + gap)).toInt()
                                                     .coerceIn(0, cols - 1)

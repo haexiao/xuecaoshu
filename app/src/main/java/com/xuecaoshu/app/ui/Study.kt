@@ -7,8 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -48,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -91,13 +88,12 @@ private fun StudyContent(onExit: () -> Unit, searchOpen: Boolean) {
         return
     }
 
-    StudyBody(card, onExit)
+    StudyBody(card, s, onExit)
 }
 
 @Composable
-private fun StudyBody(card: Card, onExit: () -> Unit) {
+private fun StudyBody(card: Card, s: StudySession, onExit: () -> Unit) {
     val p = Ink.palette
-    val s = AppState.session ?: return
 
     val faceFont = cursiveFamily(card.font)
 
@@ -228,8 +224,8 @@ private fun StudyBody(card: Card, onExit: () -> Unit) {
         var lastPanel by remember { mutableStateOf<PanelData?>(null) }
         if (panelNow != null) lastPanel = panelNow
 
-        // 展开动画前 120ms 面板还很窄，看不清内容；这段时间只留占位，
-        // 让「6 个字形首次光栅化」延后到动画中段，峰值那一帧就被摊掉了
+        // 展开动画最前面 40ms 面板还很窄，看不清内容；这段时间只留占位，
+        // 把「6 个字形首次光栅化」推迟到动画中段，峰值那一帧就被摊掉了
         var contentReady by remember { mutableStateOf(false) }
         LaunchedEffect(answered) {
             // 只在「开始展开」时重置并延迟；收起过程中保持 true，

@@ -38,37 +38,44 @@ object UpdateCheck {
     )
 
     suspend fun check(): Result = withContext(Dispatchers.IO) {
-        var lastError: String? = null
+        val reasons = ArrayList<String>(MIRRORS.size)
         for (prefix in MIRRORS) {
             val target = prefix + API
             try {
-                val body = get(target)
-                if (body != null) {
-                    val o = JSONObject(body)
-                    val tag = o.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
-                    val page = o.optString("html_url", "https://github.com/$REPO/releases")
-                    val apk = runCatching {
-                        val arr = o.optJSONArray("assets")
-                        if (arr == null) null else (0 until arr.length())
-                            .map { arr.getJSONObject(it) }
-                            .firstOrNull { it.optString("name").endsWith(".apk", true) }
-                            ?.optString("browser_download_url")
-                    }.getOrNull()
-                    if (tag.isNotEmpty()) {
-                        return@withContext Result(true, tag, page, apk)
-                    }
-                    lastError = "返回内容里没有版本号"
-                } else {
-                    lastError = "无响应"
+                val fetched = get(target)
+                val body = fetched.body
+                if (body == null) {
+                    reasons += (fetched.reason ?: "未知错误")
+                    continue
                 }
+                val o = JSONObject(body)
+                val tag = o.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
+                if (tag.isEmpty()) {
+                    reasons += "返回内容里没有版本号"
+                    continue
+                }
+                val page = o.optString("html_url", "https://github.com/$REPO/releases")
+                val apk = runCatching {
+                    val arr = o.optJSONArray("assets")
+                    if (arr == null) null else (0 until arr.length())
+                        .map { arr.getJSONObject(it) }
+                        .firstOrNull { it.optString("name").endsWith(".apk", true) }
+                        ?.optString("browser_download_url")
+                }.getOrNull()
+                return@withContext Result(true, tag, page, apk)
             } catch (e: Exception) {
-                lastError = e.javaClass.simpleName + (e.message?.let { ":" + it.take(40) } ?: "")
+                reasons += e.javaClass.simpleName
             }
         }
-        Result(false, null, null, lastError ?: "网络不可用")
+        // 所有镜像都失败：给出最常见的那类原因，最多列两个，太长就省略
+        val summary = reasons.distinct().take(2).joinToString("/").ifEmpty { "网络不可用" }
+        Result(false, null, null, summary)
     }
 
-    private fun get(url: String): String? {
+    /** 一次请求的结果：要么拿到正文，要么带一个能看懂的原因 */
+    private class Fetch(val body: String?, val reason: String?)
+
+    private fun get(url: String): Fetch {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -79,10 +86,27 @@ object UpdateCheck {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "xuecaoshu/" + Build.VERSION.SDK_INT)
             }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.bufferedReader().use { it.readText() }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                // 保留状态码：403 是限流、404 是没有 release，原因完全不同
+                Fetch(null, when (code) {
+                    403, 429 -> "HTTP $code 被限流"
+                    404 -> "HTTP 404 没有发布版本"
+                    else -> "HTTP $code"
+                })
+            } else {
+                Fetch(conn.inputStream.bufferedReader().use { it.readText() }, null)
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            Fetch(null, "超时")
+        } catch (e: java.net.UnknownHostException) {
+            Fetch(null, "域名解析失败")
+        } catch (e: java.net.ConnectException) {
+            Fetch(null, "连不上")
+        } catch (e: javax.net.ssl.SSLException) {
+            Fetch(null, "TLS 握手失败")
         } catch (e: Exception) {
-            null
+            Fetch(null, e.javaClass.simpleName)
         } finally {
             runCatching { conn?.disconnect() }
         }
