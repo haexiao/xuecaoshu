@@ -75,7 +75,7 @@
 |---|---|---|---|
 | 行云草书 | 随附授权书，见原字体包 | 作者授权，限本应用使用 | **否** |
 | 钟齐流江毛笔草体 | 钟齐字库 | 免费字体 | 是 |
-| 草檀斋毛体 | 草檀斋（原名字体见字体包说明） | 见原字体包说明 | 是 |
+| 草檀斋毛泽东字体 | 草檀斋 | 免费字体 | 是 |
 | 霞鹜文楷 | [lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai) | SIL Open Font License 1.1 | 是 |
 | 思源宋体 | [adobe-fonts/source-han-serif](https://github.com/adobe-fonts/source-han-serif) | SIL Open Font License 1.1 | 是 |
 | 思源黑体 | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk) | SIL Open Font License 1.1 | 是 |

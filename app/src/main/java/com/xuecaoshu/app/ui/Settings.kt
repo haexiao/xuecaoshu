@@ -420,7 +420,7 @@ private val ABOUT_TEXT = """
 · 字体
 行云草书 —— 随附授权书，见原字体包（不随源码分发）。
 钟齐流江毛笔草体 —— 钟齐字库，免费字体。
-草檀斋毛体 —— 草檀斋，见原字体包说明。
+草檀斋毛体 —— 草檀斋，免费字体。
 霞鹜文楷 —— lxgw/LxgwWenKai，SIL Open Font License 1.1。
 思源黑体 —— notofonts/noto-cjk，SIL Open Font License 1.1。
 思源宋体 —— adobe-fonts/source-han-serif，SIL Open Font License 1.1。
