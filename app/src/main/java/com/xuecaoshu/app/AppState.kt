@@ -562,59 +562,75 @@ object AppState {
         )
     }
 
+    // ------------------------------------------------------------------ 判分
+    /**
+     * 答对后的推进：连击 +1；刚连对够次数就转进复习队列，已学会的按 ef 拉长间隔，
+     * 其他情况只更新时戳。纯函数，不碰会话与存储。
+     */
+    private fun rightProgress(old: CharProgress, now: Long): CharProgress {
+        val p = old.copy(f1 = old.f1 + 1)
+        return when {
+            !p.learned && reachedGoal(p) ->
+                // 刚连对 STREAK_GOAL 次：进复习队列，明天第一次复习
+                p.copy(learned = true, interval = 1, dueAt = dayStart(1), lastSeen = now)
+
+            p.learned -> {
+                val ni = (p.interval.coerceAtLeast(1) * p.ef).toInt().coerceIn(1, 400)
+                val nef = (p.ef + 0.1f).coerceAtMost(3.0f)
+                if (ni > MASTER_DAYS) {
+                    p.copy(
+                        interval = ni, ef = nef, mastered = true,
+                        dueAt = Long.MAX_VALUE, lastSeen = now
+                    )
+                } else {
+                    p.copy(interval = ni, ef = nef, dueAt = dayStart(ni), lastSeen = now)
+                }
+            }
+
+            else -> p.copy(lastSeen = now)
+        }
+    }
+
+    /**
+     * 答错（或看答案）后的推进：连击清零、错次 +1。
+     * 已学会的退回 1 天重新巩固，还没学会的下次立刻再出。纯函数。
+     */
+    private fun wrongProgress(old: CharProgress, now: Long): CharProgress {
+        val p = old.copy(f1 = 0, wrong = old.wrong + 1, lastSeen = now)
+        return if (old.learned) {
+            p.copy(
+                interval = 1,
+                ef = (old.ef - 0.2f).coerceAtLeast(1.3f),
+                dueAt = dayStart(1)
+            )
+        } else {
+            p.copy(dueAt = now)
+        }
+    }
+
+    /** 把判分结果写进进度表，并安排出题、记统计、落盘。答题和看答案共用。 */
+    private fun commitResult(s: StudySession, ch: String, np: CharProgress, wrong: Boolean) {
+        progress[ch] = np
+        reschedule(s, ch, wrong = wrong)
+        bumpStats(if (s.mode == StudyMode.LEARN) "l" else "r")
+        persist()
+    }
+
     // ---------------------------------------------------------------- answer
     fun answer(index: Int) {
         val s = session ?: return
         if (s.answered) return
         val card = s.current ?: return
+
         s.chosenIndex = index
         val isRight = index == card.correctIndex
         s.answeredCount++
-        if (isRight) s.firstTryCorrect++
+        if (isRight) s.firstTryCorrect++      // 只有真答对才算「一次答对」，看答案不算
 
         val now = System.currentTimeMillis()
         val old = baseProgress(card.entry.char)
-
-        val np = if (isRight) {
-            var p = old.copy(f1 = old.f1 + 1)
-            when {
-                !p.learned && reachedGoal(p) ->
-                    // 刚连对 3 次：进复习队列，明天第一次复习
-                    p.copy(learned = true, interval = 1, dueAt = dayStart(1), lastSeen = now)
-
-                p.learned -> {
-                    val ni = (p.interval.coerceAtLeast(1) * p.ef).toInt().coerceIn(1, 400)
-                    val nef = (p.ef + 0.1f).coerceAtMost(3.0f)
-                    if (ni > MASTER_DAYS) {
-                        p.copy(
-                            interval = ni, ef = nef, mastered = true,
-                            dueAt = Long.MAX_VALUE, lastSeen = now
-                        )
-                    } else {
-                        p.copy(interval = ni, ef = nef, dueAt = dayStart(ni), lastSeen = now)
-                    }
-                }
-
-                else -> p.copy(lastSeen = now)
-            }
-        } else {
-            var p = old.copy(f1 = 0, wrong = old.wrong + 1, lastSeen = now)
-            p = if (old.learned) {
-                p.copy(
-                    interval = 1,
-                    ef = (old.ef - 0.2f).coerceAtLeast(1.3f),
-                    dueAt = dayStart(1)
-                )
-            } else {
-                p.copy(dueAt = now)
-            }
-            p
-        }
-
-        progress[card.entry.char] = np
-        reschedule(s, card.entry.char, wrong = !isRight)
-        bumpStats(if (s.mode == StudyMode.LEARN) "l" else "r")
-        persist()
+        val np = if (isRight) rightProgress(old, now) else wrongProgress(old, now)
+        commitResult(s, card.entry.char, np, wrong = !isRight)
         saveSessionState()
     }
 
@@ -622,20 +638,15 @@ object AppState {
         val s = session ?: return
         if (s.answered) return
         val card = s.current ?: return
+
+        // -2 = 没选，直接看答案：判分与「答错」完全一致，只是选项不标红、不加 firstTryCorrect
         s.chosenIndex = -2
         s.answeredCount++
-        val now = System.currentTimeMillis()
         val old = baseProgress(card.entry.char)
-        var np = old.copy(f1 = 0, wrong = old.wrong + 1, lastSeen = now)
-        np = if (old.learned) {
-            np.copy(interval = 1, ef = (old.ef - 0.2f).coerceAtLeast(1.3f), dueAt = dayStart(1))
-        } else {
-            np.copy(dueAt = now)
-        }
-        progress[card.entry.char] = np
-        reschedule(s, card.entry.char, wrong = true)
-        bumpStats(if (s.mode == StudyMode.LEARN) "l" else "r")
-        persist()
+        commitResult(
+            s, card.entry.char,
+            wrongProgress(old, System.currentTimeMillis()), wrong = true
+        )
     }
 
     fun markKnown() {
