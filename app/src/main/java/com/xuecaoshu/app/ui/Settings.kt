@@ -173,9 +173,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                     when (s.cursiveFace) {
                         CursiveFace.XINGYUN -> "行云草书"
                         CursiveFace.ZHONGQI -> "钟齐流江"
-                        else -> "毛泽东字体"
+                        else -> "草檀斋毛体"
                     },
-                    listOf("行云草书", "钟齐流江", "毛泽东字体")
+                    listOf("行云草书", "钟齐流江", "草檀斋毛体")
                 ) { i ->
                     AppState.updateSettings {
                         it.copy(
@@ -419,7 +419,7 @@ private val ABOUT_TEXT = """
 · 字体
 行云草书 —— 随附授权书，见原字体包。
 钟齐流江毛笔草体 —— 免费字体。
-草檀斋毛泽东字体 —— 见原字体包说明。
+草檀斋毛体（草檀斋毛泽东字体）—— 见原字体包说明。
 霞鹜文楷 —— SIL Open Font License 1.1。
 思源黑体（Noto Sans Hans）—— SIL Open Font License 1.1。
 思源宋体（Source Han Serif SC）—— SIL Open Font License 1.1。

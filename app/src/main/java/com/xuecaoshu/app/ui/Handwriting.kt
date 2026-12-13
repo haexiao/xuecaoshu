@@ -166,7 +166,7 @@ fun HandwritingScreen(onExit: () -> Unit) {
             Box {
                 chip("底图 " + baseName(baseFace) + " ▾") { faceOpen = true }
                 DropdownMenu(faceOpen, onDismissRequest = { faceOpen = false }) {
-                    listOf(-1 to "常规字体", 0 to "行云草书", 1 to "钟齐流江", 2 to "草檀斋毛泽东")
+                    listOf(-1 to "常规字体", 0 to "行云草书", 1 to "钟齐流江", 2 to "草檀斋毛体")
                         .forEach { (f, name) ->
                             DropdownMenuItem(
                                 text = {
@@ -421,7 +421,7 @@ fun HandwritingScreen(onExit: () -> Unit) {
 private fun baseName(f: Int): String = when (f) {
     0 -> "行云草书"
     1 -> "钟齐流江"
-    2 -> "草檀斋毛泽东"
+    2 -> "草檀斋毛体"
     else -> "常规字体"
 }
 

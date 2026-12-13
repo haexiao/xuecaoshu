@@ -508,7 +508,7 @@ internal fun SearchPanel(
 
         // 三个草书字体
         Row(verticalAlignment = Alignment.CenterVertically) {
-            listOf(0 to "行云", 1 to "钟齐", 2 to "毛泽东").forEach { (i, name) ->
+            listOf(0 to "行云", 1 to "钟齐", 2 to "草檀斋毛体").forEach { (i, name) ->
                 val on = face == i
                 Box(
                     Modifier.padding(end = 8.dp).height(32.dp)

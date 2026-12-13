@@ -13,3 +13,7 @@ app/src/main/assets/*.bak_*
 
 # 设计稿源文件
 docs/
+
+# 字体文件不入库（体积大，本地保留即可；换机器时需自行放入 res/font/）
+app/src/main/res/font/*.ttf
+app/src/main/res/font/*.otf
