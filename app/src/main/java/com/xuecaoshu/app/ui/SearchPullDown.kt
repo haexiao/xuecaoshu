@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  * 首页和学习页共用这一份，别再各写一套。
  */
 @Composable
-fun PullDownSearchHost(content: @Composable () -> Unit) {
+fun PullDownSearchHost(content: @Composable (searchOpen: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullH = constraints.maxHeight.toFloat()
         val scope = rememberCoroutineScope()
@@ -85,7 +85,7 @@ fun PullDownSearchHost(content: @Composable () -> Unit) {
                     onDragStopped = { onDragEnd(it) }
                 )
         ) {
-            content()
+            content(panelOpen)
         }
 
         if (panelOpen) {

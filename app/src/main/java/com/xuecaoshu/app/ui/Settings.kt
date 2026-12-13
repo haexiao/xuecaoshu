@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.xuecaoshu.app.data.UpdateCheck
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -270,6 +272,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ArrowRow("说明", "怎么看怎么用") { showHelp = true }
                 Divider()
                 ArrowRow("关于本应用", "版本与数据来源") { showAbout = true }
+                Divider()
+                CheckUpdateRow(currentVersion = BuildConfig.VERSION_NAME)
             }
 
             Spacer(Modifier.height(28.dp))
@@ -420,6 +424,9 @@ private val ABOUT_TEXT = """
 思源黑体（Noto Sans Hans）—— SIL Open Font License 1.1。
 思源宋体（Source Han Serif SC）—— SIL Open Font License 1.1。
 
+· 更新
+有新版本会在「检查更新」里提示；国内网络会自动换用镜像地址重试。
+
 · 存储
 进度存在应用私有目录的 progress.json，每天自动备份一份 progress.bak.json。
 手写样本存在 filesDir/handwriting/（img 放 PNG，index.jsonl 一行一张），
@@ -428,6 +435,74 @@ private val ABOUT_TEXT = """
 可在「数据」里导出 / 导入。卸载应用会一并删除，换机前记得先导出。
 出现过闪退的话，「数据」里会多一项「崩溃日志」，可以复制出来反馈。
 """.trimIndent()
+
+/**
+ * 「检查更新」一行：右边显示当前版本号，点一下去 GitHub 查最新版。
+ * 国内网络下 api.github.com 常被阻断，UpdateCheck 会自动换反代重试。
+ */
+@Composable
+private fun CheckUpdateRow(currentVersion: String) {
+    val p = Ink.palette
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<UpdateCheck.Result?>(null) }
+
+    Column {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(enabled = !checking) {
+                    Feedback.tap()
+                    checking = true
+                    result = null
+                    scope.launch {
+                        result = UpdateCheck.check()
+                        checking = false
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("检查更新", color = p.ink, fontSize = 14.sp)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (checking) "检查中…" else "v$currentVersion",
+                color = p.muted, fontSize = 13.sp
+            )
+        }
+
+        val r = result
+        if (r != null) {
+            val msg = when {
+                !r.ok -> "检查失败：${r.error ?: "网络不可用"}，可稍后重试"
+                r.latest != null && UpdateCheck.isNewer(r.latest, currentVersion) ->
+                    "发现新版本 v${r.latest}，点这里打开下载页"
+                else -> "已是最新版本（v$currentVersion）"
+            }
+            val hasNew = r.ok && r.latest != null && UpdateCheck.isNewer(r.latest, currentVersion)
+            Text(
+                msg,
+                color = if (hasNew) p.accent else p.muted,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (hasNew) Modifier.clickable {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(r.url)
+                                    )
+                                )
+                            }
+                        } else Modifier
+                    )
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+            )
+        }
+    }
+}
 
 @Composable
 private fun GroupTitle(text: String) {

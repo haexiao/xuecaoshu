@@ -318,9 +318,10 @@ private fun TrendChart(
     // 两种视图都用固定柱宽，超出屏幕就横滑
     val barW = 34.dp
     val scroll = rememberScrollState()
-    // 一周视图默认滑到最右（最近的一天）
-    LaunchedEffect(series.size, view, scroll.maxValue) {
-        scroll.scrollTo(scroll.maxValue)
+    // 切视图时用平滑滚动滑到最右（最近的一天）。
+    // 原来是瞬时 scrollTo，画面会「啪」地跳到最右，看起来就是闪一下
+    LaunchedEffect(view, scroll.maxValue) {
+        if (scroll.maxValue > 0) scroll.animateScrollTo(scroll.maxValue)
     }
 
     val learnedVals = series.map { it.second.learned }

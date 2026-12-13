@@ -64,13 +64,13 @@ import com.xuecaoshu.app.StudySession
 @Composable
 fun StudyScreen(onExit: () -> Unit) {
     // 学习/复习页也能下拉查字，和首页共用同一个浮层组件
-    PullDownSearchHost {
-        StudyContent(onExit)
+    PullDownSearchHost { searchOpen ->
+        StudyContent(onExit, searchOpen)
     }
 }
 
 @Composable
-private fun StudyContent(onExit: () -> Unit) {
+private fun StudyContent(onExit: () -> Unit, searchOpen: Boolean) {
     // 退出时 session 会先被清空，但转场动画还要把这一屏滑出去，
     // 所以留一份最后的内容用来渲染，否则动画期间是空白。
     val live = AppState.session
@@ -78,7 +78,9 @@ private fun StudyContent(onExit: () -> Unit) {
     if (live != null) last = live
     val s = live ?: last ?: return
 
-    BackHandler {
+    // 查字面板开着时，返回键先关面板（由 PullDownSearchHost 处理），
+    // 这里必须让位，否则一按返回就直接退出学习回到主页
+    BackHandler(enabled = !searchOpen) {
         // 先切屏让转场开始，再清会话；反过来的话转场期间这一屏会变成结算页
         onExit()
     }
