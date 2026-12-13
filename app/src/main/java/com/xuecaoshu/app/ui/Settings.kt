@@ -425,7 +425,9 @@ private val ABOUT_TEXT = """
 思源宋体（Source Han Serif SC）—— SIL Open Font License 1.1。
 
 · 更新
-有新版本会在「检查更新」里提示；国内网络会自动换用镜像地址重试。
+「我的 → 关于」最下面有「检查更新」，右边显示当前版本号。点一下会去 GitHub 查最新版，
+有新版本时右边会出现「更新到最新版本 vX.Y」，再点一下打开下载页。
+国内网络下 GitHub 接口常被阻断，会自动换几个镜像地址重试。
 
 · 存储
 进度存在应用私有目录的 progress.json，每天自动备份一份 progress.bak.json。
@@ -437,8 +439,8 @@ private val ABOUT_TEXT = """
 """.trimIndent()
 
 /**
- * 「检查更新」一行：右边显示当前版本号，点一下去 GitHub 查最新版。
- * 国内网络下 api.github.com 常被阻断，UpdateCheck 会自动换反代重试。
+ * 「检查更新」一行，样式与上面的 ArrowRow 一致：左标题、右状态、有新版才带箭头。
+ * 状态直接写在右侧，不再另起一行说明。
  */
 @Composable
 private fun CheckUpdateRow(currentVersion: String) {
@@ -448,58 +450,54 @@ private fun CheckUpdateRow(currentVersion: String) {
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UpdateCheck.Result?>(null) }
 
-    Column {
-        Row(
-            Modifier.fillMaxWidth()
-                .clickable(enabled = !checking) {
-                    Feedback.tap()
-                    checking = true
+    val r = result
+    val hasNew = r != null && r.ok && r.latest != null &&
+        UpdateCheck.isNewer(r.latest, currentVersion)
+
+    val rightText = when {
+        checking -> "检查中……"
+        r == null -> "v$currentVersion"
+        hasNew -> "更新到最新版本 v${r.latest}"
+        r.ok -> "已是最新版本 v$currentVersion"
+        else -> "检查失败，点此重试"
+    }
+
+    Row(
+        Modifier.fillMaxWidth().height(58.dp)
+            .clickable {
+                if (checking) return@clickable
+                Feedback.tap()
+                if (hasNew) {
+                    runCatching {
+                        ctx.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(r?.url ?: "https://github.com/haexiao/xuecaoshu/releases")
+                            )
+                        )
+                    }
+                } else {
                     result = null
+                    checking = true
                     scope.launch {
                         result = UpdateCheck.check()
                         checking = false
                     }
                 }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("检查更新", color = p.ink, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (checking) "检查中…" else "v$currentVersion",
-                color = p.muted, fontSize = 13.sp
-            )
-        }
-
-        val r = result
-        if (r != null) {
-            val msg = when {
-                !r.ok -> "检查失败：${r.error ?: "网络不可用"}，可稍后重试"
-                r.latest != null && UpdateCheck.isNewer(r.latest, currentVersion) ->
-                    "发现新版本 v${r.latest}，点这里打开下载页"
-                else -> "已是最新版本（v$currentVersion）"
             }
-            val hasNew = r.ok && r.latest != null && UpdateCheck.isNewer(r.latest, currentVersion)
-            Text(
-                msg,
-                color = if (hasNew) p.accent else p.muted,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (hasNew) Modifier.clickable {
-                            runCatching {
-                                ctx.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(r.url)
-                                    )
-                                )
-                            }
-                        } else Modifier
-                    )
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
-            )
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("检查更新", color = p.ink, fontSize = 14.sp)
+        Spacer(Modifier.weight(1f))
+        Text(
+            rightText,
+            color = if (hasNew) p.accent else p.muted,
+            fontSize = 13.sp
+        )
+        if (hasNew) {
+            Spacer(Modifier.padding(horizontal = 3.dp))
+            Text("›", color = p.muted, fontSize = 15.sp)
         }
     }
 }

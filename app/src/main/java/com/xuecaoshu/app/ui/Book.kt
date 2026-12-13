@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -317,11 +318,12 @@ private fun TrendChart(
     // 柱子等宽：一周视图用固定宽度（可横滑），月视图平分 12 格
     // 两种视图都用固定柱宽，超出屏幕就横滑
     val barW = 34.dp
-    val scroll = rememberScrollState()
-    // 切视图时用平滑滚动滑到最右（最近的一天）。
-    // 原来是瞬时 scrollTo，画面会「啪」地跳到最右，看起来就是闪一下
+    // 两种视图各自一份滚动状态：共用一份的话，从月视图（滚到过右边）切回周视图时，
+    // 内容变窄、旧位置被强行夹回 0，画面会瞬间右移——这就是「月→周才闪」的原因
+    val scroll = remember(view) { ScrollState(0) }
+    // 新视图首次布局后直接定位到最右（最近的一天）
     LaunchedEffect(view, scroll.maxValue) {
-        if (scroll.maxValue > 0) scroll.animateScrollTo(scroll.maxValue)
+        if (scroll.maxValue > 0) scroll.scrollTo(scroll.maxValue)
     }
 
     val learnedVals = series.map { it.second.learned }
