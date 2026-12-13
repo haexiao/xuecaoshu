@@ -318,13 +318,10 @@ private fun TrendChart(
     // 柱子等宽：一周视图用固定宽度（可横滑），月视图平分 12 格
     // 两种视图都用固定柱宽，超出屏幕就横滑
     val barW = 34.dp
-    // 两种视图各自一份滚动状态：共用一份的话，从月视图（滚到过右边）切回周视图时，
-    // 内容变窄、旧位置被强行夹回 0，画面会瞬间右移——这就是「月→周才闪」的原因
-    val scroll = remember(view) { ScrollState(0) }
-    // 新视图首次布局后直接定位到最右（最近的一天）
-    LaunchedEffect(view, scroll.maxValue) {
-        if (scroll.maxValue > 0) scroll.scrollTo(scroll.maxValue)
-    }
+    // 两种视图各自一份滚动状态，且初值给 Int.MAX_VALUE：
+    // ScrollState 会在测量完成后自动把值夹到 maxValue，于是第一帧渲染就停在最右
+    // （最近的一天）。若初值是 0，会先画最左边、下一帧再跳到最右，那一帧就是闪。
+    val scroll = remember(view) { ScrollState(Int.MAX_VALUE) }
 
     val learnedVals = series.map { it.second.learned }
     val reviewVals = series.map { it.second.reviewed }
