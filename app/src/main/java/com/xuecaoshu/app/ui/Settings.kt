@@ -427,8 +427,8 @@ private val ABOUT_TEXT = """
 
 · 更新
 「我的 → 关于」最下面有「检查更新」，右边显示当前版本号。点一下会去 GitHub 查最新版，
-有新版本时右边会出现「更新到最新版本 vX.Y」，再点一下打开下载页。
-国内网络下 GitHub 接口常被阻断，会自动换几个镜像地址重试。
+有新版本时右边会出现「更新到最新版本 vX.Y」，再点一下直接在应用内下载并安装。
+国内网络下 GitHub 接口和下载常被阻断，会自动换几个镜像地址重试。
 
 · 存储
 进度存在应用私有目录的 progress.json，每天自动备份一份 progress.bak.json。
@@ -438,6 +438,24 @@ private val ABOUT_TEXT = """
 可在「数据」里导出 / 导入。卸载应用会一并删除，换机前记得先导出。
 出现过闪退的话，「数据」里会多一项「崩溃日志」，可以复制出来反馈。
 """.trimIndent()
+
+/**
+ * 用系统安装器打开下载好的 APK。
+ * Android 7+ 必须通过 FileProvider 给 content:// 地址，file:// 会被 FileUriExposedException 拦掉。
+ */
+private fun installApk(ctx: android.content.Context, apk: java.io.File) {
+    runCatching {
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            ctx, ctx.packageName + ".fileprovider", apk
+        )
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(intent)
+    }
+}
 
 /**
  * 「检查更新」一行，样式与上面的 ArrowRow 一致：左标题、右状态、有新版才带箭头。
@@ -450,12 +468,16 @@ private fun CheckUpdateRow(currentVersion: String) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UpdateCheck.Result?>(null) }
+    var downloading by remember { mutableStateOf(-1) }   // -1 = 未在下载
+    var downloadFailed by remember { mutableStateOf(false) }
 
     val r = result
     val hasNew = r != null && r.ok && r.latest != null &&
         UpdateCheck.isNewer(r.latest, currentVersion)
 
     val rightText = when {
+        downloading >= 0 -> "下载中 $downloading%"
+        downloadFailed -> "下载失败，点此重试"
         checking -> "检查中……"
         r == null -> "v$currentVersion"
         hasNew -> "更新到最新版本 v${r.latest}"
@@ -468,14 +490,34 @@ private fun CheckUpdateRow(currentVersion: String) {
             .clickable {
                 if (checking) return@clickable
                 Feedback.tap()
+                downloadFailed = false
                 if (hasNew) {
-                    runCatching {
-                        ctx.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(r?.url ?: "https://github.com/haexiao/xuecaoshu/releases")
+                    // 有新版：应用内下载 APK 再拉安装器；没有 APK 资产才退回浏览器
+                    val apk = r?.apkUrl
+                    if (apk.isNullOrEmpty()) {
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(r?.url ?: "https://github.com/haexiao/xuecaoshu/releases")
+                                )
                             )
-                        )
+                        }
+                    } else {
+                        scope.launch {
+                            checking = true
+                            downloading = 0
+                            val dir = java.io.File(ctx.cacheDir, "update")
+                            val dest = java.io.File(dir, "xuecaoshu-${r.latest}.apk")
+                            val file = UpdateCheck.downloadApk(apk, dest) { pct -> downloading = pct }
+                            checking = false
+                            downloading = -1
+                            if (file != null) {
+                                installApk(ctx, file)
+                            } else {
+                                downloadFailed = true
+                            }
+                        }
                     }
                 } else {
                     result = null
